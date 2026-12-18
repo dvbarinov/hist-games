@@ -1,0 +1,16 @@
+[
+  { "id": "Elite", "cost": 2, "appliesTo": ["Gallopers", "Trotters"], "effects": { "stamina": 4 } },
+  { "id": "Aggressive-Gallopers", "cost": 0, "appliesTo": ["Gallopers"], "effects": { "attackValue": 3, "wildCharge": true } },
+  { "id": "Raw-Gallopers", "cost": -1, "appliesTo": ["Gallopers"], "effects": { "stamina": 2 } },
+  { "id": "Veteran-Trotters", "cost": 2, "appliesTo": ["Trotters"], "effects": { "stamina": 4 } },
+  { "id": "Raw-Trotters", "cost": -1, "appliesTo": ["Trotters"], "effects": { "stamina": 2 } },
+  { "id": "Veteran-Dragoons", "cost": 2, "appliesTo": ["Dragoons"], "effects": { "skirmishThreshold": 6, "removeSkirmishPenalty": true } },
+  { "id": "Veteran-ForlornHope", "cost": 2, "appliesTo": ["ForlornHope"], "effects": { "shootValue": 4 } },
+  { "id": "Aggressive-ForlornHope", "cost": 0, "appliesTo": ["ForlornHope"], "effects": { "attackValue": 3, "stamina": 4, "removeShoot": true } },
+  { "id": "Veteran-Pike", "cost": 2, "appliesTo": ["Pike"], "effects": { "defenceValue": 3 } },
+  { "id": "Raw-Pike", "cost": -1, "appliesTo": ["Pike"], "effects": { "defenceValue": 5 } },
+  { "id": "Veteran-Shot", "cost": 2, "appliesTo": ["Shot"], "effects": { "shootValue": 4 } },
+  { "id": "Raw-Shot", "cost": -1, "appliesTo": ["Shot"], "effects": { "shootValue": 6 } },
+  { "id": "Veteran-CommandedShot", "cost": 2, "appliesTo": ["CommandedShot"], "effects": { "removeSkirmishPenalty": true } },
+  { "id": "Field-Gun", "cost": 2, "appliesTo": ["RegimentalGun"], "effects": { "shootValue": 3, "range": 48, "maxMovement": 0, "pivotOnly": true } }
+]

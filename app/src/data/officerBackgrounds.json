@@ -1,0 +1,13 @@
+[
+  { "dice": 2, "id": "Careless", "name": "Careless", "honour": 10, "effect": "Юнит офицера получает Wild Charge; если он уже есть — рывок обязателен" },
+  { "dice": 3, "id": "Ineffectual", "name": "Ineffectual", "honour": 10, "effect": "No Activation bonus within 12 inches" },
+  { "dice": 4, "id": "Sly", "name": "Sly", "honour": 10, "effect": "Можно отказаться от вызова без Morale test" },
+  { "dice": 5, "id": "Foreigner", "name": "Foreigner", "honour": 15, "effect": "Нет бонуса к морали в 12 inches" },
+  { "dice": 6, "id": "OldWound", "name": "Old Wound", "honour": 18, "effect": "Погибает от Lucky Blow на 2 или 3" },
+  { "dice": 7, "id": "LadiesMan", "name": "Ladies' Man", "honour": 11, "effect": "Только красивые усы и борода" },
+  { "dice": 8, "id": "Strong", "name": "Strong", "honour": 10, "effect": "Переброс одного неудачного hit die в атаке/защите" },
+  { "dice": 9, "id": "Duellist", "name": "Duellist", "honour": 13, "effect": "В дуэли поражается только на 6" },
+  { "dice": 10, "id": "Blessed", "name": "Blessed", "honour": 10, "effect": "Иммунитет к Lucky Blow" },
+  { "dice": 11, "id": "LionOfTheNorth", "name": "Lion of the North", "honour": 10, "effect": "Переброс до двух неудачных hit dice" },
+  { "dice": 12, "id": "NaturalLeader", "name": "Natural Leader", "honour": 10, "effect": "Один переброс Move/Attack/Shoot за ход в 12 inches" }
+]

@@ -1,0 +1,12 @@
+{
+  "aboveHalfModels": {
+    "12": 7,
+    "6": 4
+  },
+  "gunCrewAboveHalf": 4,
+  "cohesionInches": 3,
+  "friendlySeparationInches": 1,
+  "enemyProximityInches": 3,
+  "longRangeInches": 12,
+  "closeOrderMinimumModels": 6
+}

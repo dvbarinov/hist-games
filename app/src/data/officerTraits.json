@@ -1,0 +1,18 @@
+[
+  { "dice": 3, "id": "Cautious", "name": "Cautious", "effect": "Юнит офицера не может получить приказ Attack" },
+  { "dice": 4, "id": "Weak", "name": "Weak", "effect": "На один fighting die меньше в бою и стрельбе" },
+  { "dice": 5, "id": "Careless", "name": "Careless", "effect": "Wild Charge у юнита офицера" },
+  { "dice": 6, "id": "Brutal", "name": "Brutal", "effect": "Авто-проход Rally ценой одной модели" },
+  { "dice": 7, "id": "Brave", "name": "Brave", "effect": "+2 к морали вместо +1" },
+  { "dice": 8, "id": "Strong", "name": "Strong", "effect": "Переброс одного неудачного hit die" },
+  { "dice": 9, "id": "GaPa", "name": "Gå På!", "effect": "Авто-успех Move раз в ход" },
+  { "dice": 10, "id": "Patient", "name": "Patient", "effect": "Игнорировать один обязательный Wild Charge" },
+  { "dice": 11, "id": "Favoured", "name": "Favoured", "effect": "+5 Honour" },
+  { "dice": 12, "id": "Tactician", "name": "Tactician", "effect": "±1 при выборе атакующего/защитника" },
+  { "dice": 13, "id": "FencingMaster", "name": "Fencing Master", "effect": "Хит в дуэли на 4–6" },
+  { "dice": 14, "id": "Offensive", "name": "Offensive", "effect": "Авто-успех Attack раз в ход (не Wild Charge)" },
+  { "dice": 15, "id": "MusketryMaster", "name": "Musketry Master", "effect": "Авто-успех Shoot раз в ход" },
+  { "dice": 16, "id": "Inspirational", "name": "Inspirational", "effect": "Переброс всех неудачных Rally один раз" },
+  { "dice": 17, "id": "Feared", "name": "Feared", "effect": "Враг проверяет мораль от ваших потерь с −1" },
+  { "dice": 18, "id": "Commanding", "name": "Commanding", "effect": "Переброс одного Failed Move/Attack/Shoot за ход" }
+]

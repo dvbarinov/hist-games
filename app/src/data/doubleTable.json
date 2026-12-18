@@ -1,0 +1,32 @@
+[
+  {
+    "roll": 1,
+    "doubleOne": { "effect": "removeUnits", "minPoints": 4, "oncePerGame": true, "text": "Старшие офицеры забирают ≥4 очков юнитов; повтор → юнит автоматически Wavering" },
+    "doubleSix": { "effect": "autoRally", "text": "Один Wavering-юнит Rally без теста" }
+  },
+  {
+    "roll": 2,
+    "doubleOne": { "effect": "retreatFull", "text": "Юнит делает полный ход от ближайшего врага" },
+    "doubleSix": { "effect": "honour", "amount": 1, "text": "Офицер получает +1 Honour за пафос" }
+  },
+  {
+    "roll": 3,
+    "doubleOne": { "effect": "retreatHalf", "text": "Юнит делает половинный ход от ближайшего врага" },
+    "doubleSix": { "effect": "reuseFirstSalvo", "text": "Один Shot, уже использовавший First Salvo, использует его снова" }
+  },
+  {
+    "roll": 4,
+    "doubleOne": { "effect": "attack", "text": "Атака ближайшего врага или полный ход к нему; затем фаза заканчивается" },
+    "doubleSix": { "effect": "extraActivation", "text": "Повторный приказ тем же юнитом, если он не Wavering" }
+  },
+  {
+    "roll": 5,
+    "doubleOne": { "effect": "autoWaver", "text": "Юнит автоматически Wavering" },
+    "doubleSix": { "effect": "gainSpecialCharacter", "text": "Юнит получает Agitator/Priest/Hero бесплатно" }
+  },
+  {
+    "roll": 6,
+    "doubleOne": { "effect": "loseHonour", "amount": 1, "text": "Офицер теряет 1 Honour" },
+    "doubleSix": { "effect": "reinforcements", "points": 4, "oncePerGame": true, "text": "Прибывает подкрепление на 4 очка" }
+  }
+]
