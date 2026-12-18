@@ -1,0 +1,496 @@
+# ARCHITECTURE.md — веб-стол для The Pikeman’s Lament
+
+Документ описывает MVP hot-seat веб-приложения по книге **The Pikeman’s Lament** (Daniel Mersey & Michael Leck, Osprey Games, 2017).
+
+Соседние файлы:
+- `The Pikeman's Lament - разбор правил.md` — разбор правил (контекст).
+- `The Pikeman’s Lament Pike and Shot Wargaming Rules (...).pdf` — исходная книга.
+
+---
+
+## 0. Статус и допущения
+
+- **Назначение:** личное использование, один ноутбук, два игрока по очереди.
+- **Текст книги:** пользователь подтвердил, что копировать формулировки Osprey в приложение можно (личное использование). Поэтому UI может содержать как краткие подсказки, так и формулировки правил. Если приложение когда-либо станет публичным — пересмотреть вопрос лицензии.
+- **Сеть и бэкенд в MVP:** нет. Всё в браузере, сохранение в `localStorage`.
+- **Масштаб MVP:** миссия **A: Gå På!**, компании 24 очка, базовые правила передвижения, стрельбы, атаки, морали и Wavering.
+
+---
+
+## 1. Ключевые решения
+
+| Решение | Выбор |
+|---|---|
+| Режим | Hot-seat на одном устройстве, с экраном «передайте устройство» |
+| Первая миссия | A: Gå På! |
+| Масштаб | 4×3', дюймы, 24 очка на сторону |
+| Доска | SVG, координаты в дюймах |
+| Состояние | Один `GameState` в Zustand, сериализуемый в лог |
+| Кубики | Seeded RNG + обязательный лог каждого броска |
+| Правила | Чистый модуль `engine/`, тестируется отдельно от UI |
+| Язык интерфейса | RU и EN (переключатель) |
+| История | Replay по логу; откат бросков **запрещён** |
+| Текст правил | Можно включать в подсказки (личное использование) |
+
+---
+
+## 2. Стек
+
+```
+vite + react + typescript
+zustand              — состояние игры
+vitest               — юнит и сценарные тесты
+mulberry32 (свой)    — детерминированный RNG
+SVG (React-компоненты) — стол, токены, линейка
+localStorage         — сохранение/загрузка партии
+```
+
+Никакого сервера, БД, авторизации и WebSocket в MVP.
+
+---
+
+## 3. Структура проекта
+
+```
+src/
+  main.tsx
+  App.tsx
+  ui/
+    SetupScreen.tsx        # армия, офицер, миссия, местность
+    TableScreen.tsx        # стол, токены, фазы, кубики, лог
+    EndScreen.tsx          # Honour, итог, экспорт лога
+    UnitInspector.tsx
+    DicePanel.tsx
+    PhaseStepper.tsx
+    MeasureTool.tsx
+    TerrainEditor.tsx
+  components/
+    Token.tsx
+    ZoneOverlay.tsx
+    RulerOverlay.tsx
+  engine/
+    index.ts               # публичный API
+    activation.ts          # приказы, дабл-1/6
+    shoot.ts
+    attack.ts
+    morale.ts
+    movement.ts
+    hazard.ts              # Lucky Blow, ранения офицера
+    terrain.ts             # категории, LOS, cover
+    missionA.ts            # условия конца и подсчёт
+    rng.ts
+    types.ts
+  data/
+    units.json             # 10 профилей юнитов
+    upgrades.json
+    officerBackgrounds.json
+    officerTraits.json
+    doubleTable.json
+    sampleCompanies.json
+    missions/missionA.json
+  store/
+    gameStore.ts
+  i18n/
+    ru.ts
+    en.ts
+  test/
+    engine/*.test.ts
+    scenarios/gameA.test.ts
+  styles.css
+```
+
+---
+
+## 4. Экраны
+
+### 4.1. Setup / Army builder
+
+- Выбор готовой компании из 14 примерных списков или ручной набор.
+- Валидация: **ровно 24 очка**, от **3 до 10 юнитов**, не более **1 Regimental Gun**.
+- Офицер: имя, background (2d6), трейты, стартовый Honour = 10 (или из background).
+- Выбор атакующего/защитника; атакующий ставит зону первым и ходит первым.
+- Редактор местности: фигуры с категориями `rough`, `obstacle`, `obscuring`, `cover`, `impassable`.
+- Развёртывание по порядку: Foot (кроме Commanded Shot) → Horse (кроме Dragoons) → Dragoons + Commanded Shot.
+- **Privacy gate:** перед вводом Special Orders и перед каждой фазой второго игрока — экран «Передайте устройство игроку B». Special Orders в MVP вводятся вручную и влияют только на финальный Honour.
+
+### 4.2. Table view
+
+- Стол 4×3', зоны North/South/East/West/Central/Edge/Corner, включаемая сетка 1".
+- Токены моделей — круглые bases; перетаскивание каждой модели отдельно.
+- **Линейка:** клик по двум точкам → расстояние; подсветка зон 3" (враг) и 1" (союзник).
+- `PhaseStepper`: `Challenge → Rally → Wild Charge → Ordered → End`.
+- `UnitInspector`: профиль, модели, Wavering, Close Order, First Salvo, бонусы офицера, трейты.
+- `DicePanel`: режимы `2d6 sum` и `N d6`, модификаторы, порог, результат, попадания → потери.
+- `LogPanel`: все броски, причины, изменения состояния; кнопка «экспортировать JSON».
+
+### 4.3. End screen
+
+- Honour: миссия + Special Orders; счёт по очкам уничтоженных/отступающих вражеских юнитов.
+- Кнопки: «новая игра», «сохранить лог», «экспорт Officer roster».
+
+---
+
+## 5. Модель данных
+
+```ts
+type Player = 0 | 1;
+
+type Phase =
+  | 'challenge'
+  | 'rally'
+  | 'wildCharge'
+  | 'ordered'
+  | 'reaction'
+  | 'resolve'
+  | 'end';
+
+type UnitType =
+  | 'Gallopers' | 'Trotters' | 'Dragoons'
+  | 'ForlornHope' | 'Pike' | 'Shot' | 'CommandedShot'
+  | 'Clubmen' | 'Clansmen' | 'RegimentalGun';
+
+type Model = {
+  id: string;
+  x: number;            // дюймы от левого края стола
+  y: number;            // дюймы от верхнего края стола
+  baseRadius: number;   // 25/30/40/50/60 мм → дюймы
+  obstacleHalted?: boolean; // упреждён, перейдёт в следующий Move
+};
+
+type Unit = {
+  id: string;
+  player: Player;
+  type: UnitType;
+  upgrades: UpgradeId[];
+  models: Model[];
+  wavering: boolean;
+  closeOrder: boolean;
+  firstSalvoUsed: boolean;
+  specialCharacter?: boolean;
+  activatedThisPhase: boolean;
+  rallyTestedThisPhase: boolean;
+  wildChargeTestedThisPhase: boolean;
+  cumulativeCasualties: number; // для теста морали
+  pendingEvadeCasualties?: number;
+};
+
+type Officer = {
+  id: string;
+  name: string;
+  player: Player;
+  unitId: string;
+  honour: number;
+  background: BackgroundId;
+  traits: TraitId[];
+  alive: boolean;
+  wavering: boolean;
+};
+
+type TerrainPiece = {
+  id: string;
+  shape: Rect | Circle | Poly;
+  categories: TerrainCategory[]; // rough/cover/obscuring/obstacle/impassable
+};
+
+type LogEntry = {
+  turn: number;
+  phase: Phase;
+  kind: 'activation' | 'shoot' | 'attack' | 'morale' | 'rally'
+      | 'move' | 'dice' | 'event' | 'honour';
+  unitId?: string;
+  dice: number[];
+  modifier?: number;
+  total?: number;
+  target?: number;
+  result: string;
+};
+
+type GameState = {
+  mission: 'A';
+  scenarioFlags: {
+    post1678: boolean;      // Shot получает Close Order бесплатно
+  };
+  turn: number;
+  activePlayer: Player;
+  phase: Phase;
+  units: Unit[];
+  officers: Record<Player, Officer>;
+  terrain: TerrainPiece[];
+  rngSeed: number;
+  log: LogEntry[];
+  honour: Record<Player, number>;
+  specialOrders: Record<Player, {text: string; value: number; done: boolean | null}[]>;
+  flags: {
+    challengeUsed: Record<Player, boolean>;
+    doubleOneRemovalUsed: Record<Player, boolean>;
+    doubleSixReinforcementUsed: Record<Player, boolean>;
+    finalTurn: boolean;
+  };
+  ended: boolean;
+};
+```
+
+---
+
+## 6. Конечный автомат хода
+
+```
+START TURN
+  ├─ missionA.checkEnd(state)      // ≤5 юнитов → бросок d6 → finalTurn
+  ├─ ACTIVATION(attacker)
+  │    ├─ challenge?               // 1 раз за игру
+  │    ├─ rally ВСЕХ Wavering      // порядок выбирает игрок
+  │    ├─ wildCharge для всех      // каждый сразу resolve
+  │    └─ ordered loop:
+  │         select unit + action
+  │         activationTest(2d6 + officer + traits + double table)
+  │         success → resolve action → continue
+  │         fail → END PHASE
+  ├─ ACTIVATION(defender)          // тот же поток
+  └─ END TURN → next turn
+
+ATTACK subflow:
+  choose target
+  → reaction window: Evade OR Counter-charge (7+), не обе сразу
+  → move into contact
+  → dice 12/6, Attack vs Defence
+  → casualties + Lucky Blow
+  → Morale (если были потери)
+  → retreat (кто потерял больше; ничья → атакующий)
+  → compulsory follow-up (Gallopers/Clansmen/Wild Charge)
+```
+
+**Важно:** провал Ordered activation заканчивает фазу; провал Rally или Wild Charge — нет.
+
+---
+
+## 7. Движок: публичный API
+
+```ts
+activationTest(state, unitId, action, rng): TestResult
+resolveMove(state, unitId, modelPaths): void
+resolveShoot(state, shooterId, targetId): CombatResult
+resolveAttack(state, attackerId, targetId): CombatResult
+moraleTest(state, unitId, reason): MoraleResult
+rallyTest(state, unitId): RallyResult
+luckyBlow(state, unitId): boolean
+removeCasualties(state, unitId, count, source): void
+terrainAt(state, point): TerrainCategory[]
+lineOfSight(state, from: Model, to: Model): boolean
+checkMissionEndA(state): boolean
+scoreHonour(state): Record<Player, number>
+```
+
+Все функции чистые: `state -> {state, events}`, мутации только через store. Каждый бросок пишется в `log`.
+
+---
+
+## 8. Каталог данных
+
+| Файл | Содержимое |
+|---|---|
+| `units.json` | 10 профилей: A/M/S, Morale, Stamina, Attack/Defence/Shoot value, Range, Move, special rules |
+| `upgrades.json` | Elite/Veteran/Aggressive/Raw/Field Gun и их модификаторы |
+| `officerBackgrounds.json` | 12 строк таблицы 2d6 |
+| `officerTraits.json` | 18 строк таблицы 3d6 |
+| `doubleTable.json` | 6×2 событий для дабл-1/дабл-6 |
+| `sampleCompanies.json` | 14 списков с. 59–62 |
+| `missionA.json` | зоны, условия конца, схема подсчёта Honour |
+
+Порог «выше половины» хранится как константа: `12-модельный юнит → 7`, `6-модельный → 4`, расчёт пушки → `4`.
+
+---
+
+## 9. UX hot-seat
+
+- Экран «Pass the device» между игроками (скрывает руку/приказы текущего).
+- Горячие клавиши линейки: `1` — 1", `3` — 3", `M` — измерение, `Esc` — сброс.
+- Подсказки при наведении на профиль: формулировка правила из книги.
+- Кубики не откатываются: «dice are locked». Ошибка исправляется только через «новый бросок» в логе с пометкой GM.
+- Сохранение после каждого действия; при перезагрузке — продолжить партию.
+
+---
+
+## 10. Тестирование
+
+**Юнит-тесты движка:**
+
+- 5 попаданий по Stamina 3 → 1 потеря, остаток игнорируется.
+- 12 костей при 4+ → ожидаемо 8 попаданий; 6 костей при 4+ → 4.
+- Приказ 7+ без офицера = 15/36 успеха; с офицером = 21/36.
+- Дабл-1 всегда заканчивает фазу, дабл-6 — нет.
+- Wavering бьёт только на 6, не может Rally второй раз за фазу.
+- Lucky Blow только на дабл-1; Old Wound — на 2 или 3.
+- Отказ от дуэли: все юниты проверяют мораль, −1 Honour, Sly без проверки.
+
+**Сценарные тесты:**
+
+- Полная игра Gå På! по заранее заданному seed'у → финальный Honour совпадает с эталоном.
+- Компания из 3 юнитов: проверка конца миссии на ходу 1.
+- Проверка активации: 8 юнитов не дают 8 действий — фаза обрывается на первом провале.
+
+---
+
+## 11. Вехи
+
+| Веха | Результат | Критерий готовности |
+|---|---|---|
+| M0 | Каркас, типы, `data/`, RNG, лог | `npm test` зелёный |
+| M1 | Army builder + офицер + setup миссии A | Можно собрать 24 очка и начать игру |
+| M2 | SVG-стол, токены, линейка, перемещение | Модели ходят, сцепление 3" соблюдается |
+| M3 | Стрельба, атака, реакции, мораль, Wavering | Полный бой по книге |
+| M4 | Конец миссии A + Honour + end screen | Игра доходит до финального счёта |
+| M5 | Privacy gate, подсказки, RU/EN, сохранение | Два игрока играют без книги |
+
+---
+
+## 12. Вне MVP (дорожная карта)
+
+- **v1.1:** кампания офицера (Honour, ранг, трейты, ранения/плен), Special Orders с авто-проверкой.
+- **v1.2:** миссии D (River Crossing), G (Beating Up Quarters), H (Storm the Redoubt), затем остальные.
+- **v1.3:** полный редактор местности и LOS-полигоны.
+- **v2.0:** онлайн-мультиплеер через WebSocket, скрытая информация на сервере, зрители.
+
+---
+
+## 13. RULES_DECISIONS
+
+Фиксированные решения по местам, где книга оставляет простор для толкования или где приложение обязано выбрать конкретное поведение.
+
+### 13.1. Половина состава
+
+- 12 моделей → «выше половины» = **7+**, «на половине и ниже» = **6 или меньше**.
+- 6 моделей → **4+** / **3 или меньше**.
+- Regimental Gun: расчёт **4+** → 12 костей, **3 или меньше** → 6.
+- Хранится в `data/thresholds.json`, не хардкодится в движке.
+
+### 13.2. First Salvo
+
+- Даёт **+1 к финальному порогу** первого боевого броска юнита (`4+` станет `3+`).
+- Тратится в момент первого броска, даже если бросок провален.
+- Применяется к Attack value, Defence value **или** Shoot value — в зависимости от того, что происходит первым.
+
+### 13.3. Lucky Blow офицера
+
+- Проверяется **до** удаления моделей, при каждой потере от Shooting или Attack.
+- Дабл-1 на 2d6 → офицер выбран casualties.
+- Если офицер — последняя модель в юните, проверка не делается.
+- От потерь от Morale / Rally / Wild Charge проверки **нет**.
+- Old Wound: поражение на **2 или 3**; Blessed: иммунитет.
+
+### 13.4. Отказ от вызова
+
+- Обычный отказ: каждый юнит refused-стороны делает Morale test, игрок теряет 1 Honour сразу.
+- Sly: отказ без Morale test (но −1 Honour остаётся, если книга не говорит обратного — в книге сказано только «without incurring the usual Morale test»).
+- Duellist в дуэли попадает только на 6; Fencing Master — на 4–6.
+- В дуэли не участвуют апгрейды и Stamina.
+
+### 13.5. Потери при Evade
+
+- Skirmish-урон от Evading-юнита складывается в `pendingEvadeCasualties`.
+- Morale и Lucky Blow проверяются **в конце Attack**, после основного боя.
+- Эти потери учитываются при сравнении «кто потерял больше» и при отступлении.
+
+### 13.6. Порядок применения модификаторов Stamina
+
+1. Базовое Stamina юнита.
+2. **Пересечённая местность в бою:** перезапись на **2** для обеих сторон (Ferocious сохраняет свои A/D, но не Stamina).
+3. **Укрытие:** +1. Итого в пересечённой местности с укрытием → **3**.
+4. Укрепления (Mission E/H): **+2 только против Shooting**, не против Attack.
+5. Для Shooting пересечённая местность Stamina **не** меняет — только укрытие +1.
+
+### 13.7. Мораль
+
+- `-1 за каждую потерю за игру` считает **все** удалённые модели юнита, включая дезертиров неудачного Rally.
+- Несколько триггеров одновременно → **один** тест на юнит.
+- Потери от самого Morale test не вызывают новый Morale test.
+- Провал > 0 → отступ пол-хода + Wavering; провал ≤ 0 → бегство со стола (routed).
+- Wavering + новый Wavering → −1 модель + отступ.
+
+### 13.8. Rally
+
+- Проверяются **все** Wavering-юниты в начале фазы; пропуск запрещён.
+- Провал → −1 модель + отступ; фаза **не** заканчивается.
+- Успех снимает маркер, но юнит больше не активируется в этой фазе.
+- Единственный способ снять Wavering: успешный Rally или дабл-6 → результат 1 в таблице событий.
+
+### 13.9. Дабл-1 / дабл-6
+
+- Событие применяется **после** завершения действия, которое вызвало бросок.
+- Дабл-1 → фаза заканчивается всегда, даже при Natural Leader / Commanding.
+- Дабл-1 → 1: удаление ≥4 очков юнитов **один раз за игру**; повтор → юнит автоматически Wavering.
+- Дабл-6 → 6: подкрепление 4 очка **один раз за игру**; повтор или отсутствие юнита → выбрать другой эффект.
+- Дабл-1 → 4: «Attack!» может дать дополнительный приказ тому же юниту, но фаза всё равно завершается после него.
+- Дабл-6 → 1: один Wavering-юнит Rally без теста.
+
+### 13.10. Активация и трейты
+
+- Бонус офицера **+1** действует, если его юнит в 12" и офицер не Wavering / в игре.
+- `Gå På!`, `Offensive`, `Musketry Master`: авто-успех одного Move / Attack / Shoot соответственно раз в ход, в 12" от офицера. Offensive **не** применяется к Wild Charge.
+- `Natural Leader` и `Commanding`: переброс одного неудачного Move/Attack/Shoot за ход в 12". Реализованы как отдельные флаги; при наличии обоих можно перебросить два разных броска.
+- `Patient`: игнорировать один обязательный Wild Charge за ход.
+- `Brave`: +2 к морали вместо +1.
+- `Feared`: враг проверяет мораль от потерь, нанесённых юнитом офицера, с −1.
+- `Brutal`: авто-проход неудачного Rally ценой одной модели.
+- `Inspirational`: переброс всех неудачных Rally один раз.
+- `Cautious`: юнит офицера не может получить приказ Attack (Wild Charge остаётся).
+- `Weak`: на один кубик меньше в бою и стрельбе (11 или 5).
+- `Careless`: Wild Charge; если юнит уже имеет его — проверка не делается, рывок обязателен.
+
+### 13.11. Close Order
+
+- Pike: только приказом Move, ≥6 моделей, не в пересечённой местности, не Wavering.
+- Эффект: Attack и Move → `6+`, +1 к броскам Attack и Defence; при сохранении контакта враг отступает, если он тоже не в Close Order.
+- Распад: <6 моделей, вход в пересечённую местность или Wavering → снять маркер сразу.
+- Shot: получает Close Order бесплатно при `scenarioFlags.post1678 = true`.
+
+### 13.12. Стрельба
+
+- 12 костей выше половины, 6 на половине и ниже.
+- −1 на каждый кубик на дистанции **≥12"** (не «больше 12»).
+- LOS: союзные юниты не блокируют, вражеские — блокируют; сквозь лес/дым видно до 3", цель считается в укрытии.
+- Пушка: сектор **90°** от дула; поворот — приказ Move.
+- Приоритет цели: враг, способный дотронуться до вас в следующий activation, выбирается обязательно.
+- Нельзя делить стрельбу между целями; ответного огня нет.
+
+### 13.13. Движение
+
+- Пользовательские зоны: **1"** между союзниками, **3"** между врагами; контакт только через Attack.
+- Пересечённая местность делит **оставшееся** движение модели пополам; Fleet Footed игнорирует.
+- Obstacle: подойти → `obstacleHalted` → перейти в следующий Move без задержки.
+- Impassable: пересечение запрещено; при попытке — потери по d6 против Morale.
+- Сцепление: все модели в пределах 3" от выбранной центральной модели; для пушки центр — сама пушка.
+
+### 13.14. Атака и отступ
+
+- Дерутся **все** модели обоих юнитов, а не только в контакте.
+- Wavering-защитник поражается только на «6».
+- Ничья по потерям (включая 0) → отступает атакующий.
+- После отступа дистанция до врага должна быть ≥3"; если не выходит — потери по blocked-retreat правилу.
+- Compulsory follow-up: Gallopers, Clansmen и обладатели Wild Charge, если атаковали или сделали Counter-charge; не более одного follow-up за ход.
+- Штурм: можно занять позицию защитника у препятствия/здания, но не продвигаться дальше.
+
+### 13.15. Миссия A: Gå På!
+
+- Проверка конца — **в начале хода**, до активации.
+- Считаются все юниты на столе у обеих сторон; если ≤5 → бросок d6; если `d6 > число юнитов` → текущий ход финальный.
+- Компания из 3 юнитов поэтому проверяет условие уже на ходу 1 (известная особенность книги).
+- Победа: сумма очков вражеских юнитов, **routed или уничтоженных**; повреждённые, но присутствующие не считаются.
+- Больше очков → 5 Honour; ничья → по 3 Honour каждому.
+
+### 13.16. Special Orders и Honour
+
+- До 3 Special Orders; стоимость 1–3 Honour.
+- Каждый **невыполненный** даёт −1 Honour, даже при проигрыше миссии.
+- Wavering или отступающие юниты не приносят Honour за задания (исключение: Wavering-юнит, который атакуют).
+- В MVP Special Orders вводятся вручную; авто-проверка условий — v1.1.
+
+---
+
+### 14. Открытые вопросы
+
+1. Нужна ли в MVP визуализация «объёма» укрытия (процент моделей под укрытием) или достаточно чекбокса «majority in cover»?
+2. Хранить ли `post1678` как сценарный флаг или как апгрейд юнита Shot?
+3. Делать ли экспорт лога в формате, пригодном для повторного импорта как replay?
+4. Нужен ли «GM-режим» ручной правки состояния для домашних ruling'ов между бросками?
+5. Какие из 9 остальных миссий добавить следующими после A? Предварительно: D → G → H.
