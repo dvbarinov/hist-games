@@ -45,6 +45,13 @@ describe('каталог данных M0', () => {
     });
   });
 
+  it('у всех профилей есть радиус базы в дюймах', () => {
+    for (const profile of profiles) {
+      expect(profile.baseRadius).toBeGreaterThan(0);
+      expect(profile.baseRadius).toBeLessThanOrEqual(2);
+    }
+  });
+
   it('пороги половины состава зафиксированы по §13.1', () => {
     expect(thresholds.aboveHalfModels['12']).toBe(7);
     expect(thresholds.aboveHalfModels['6']).toBe(4);

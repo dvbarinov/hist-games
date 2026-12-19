@@ -1,0 +1,34 @@
+{
+  "id": "A",
+  "name": "Gå På!",
+  "table": {
+    "width": 48,
+    "height": 36,
+    "unit": "in"
+  },
+  "zones": {
+    "attacker": "north",
+    "defender": "south",
+    "north": { "kind": "edgeStrip", "depth": 12 },
+    "south": { "kind": "edgeStrip", "depth": 12 },
+    "central": { "kind": "rect", "x": 19.5, "y": 13.5, "width": 9, "height": 9 },
+    "edge": { "kind": "edgeStrip", "depth": 9 },
+    "corner": { "kind": "cornerSquare", "length": 18 }
+  },
+  "deploymentOrder": [
+    "footExceptCommandedShot",
+    "horseExceptDragoons",
+    "dragoonsAndCommandedShot"
+  ],
+  "ending": {
+    "checkAtTurnStart": true,
+    "unitThreshold": 5,
+    "dieSides": 6,
+    "finalIfRollGreaterThanUnits": true
+  },
+  "victory": {
+    "winnerHonour": 5,
+    "drawHonour": 3,
+    "score": "routedOrDestroyedEnemyUnitPoints"
+  }
+}

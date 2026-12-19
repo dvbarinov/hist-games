@@ -45,6 +45,7 @@ export type Unit = {
   id: string;
   player: Player;
   type: UnitType;
+  label?: string;
   upgrades: string[];
   models: Model[];
   wavering: boolean;
@@ -133,6 +134,7 @@ export type UnitProfile = {
   name: string;
   points: number;
   models: number;
+  baseRadius: number;
   crew?: number;
   guns?: number;
   attack: number | null;
@@ -191,4 +193,36 @@ export type TestResult = {
   total: number;
   target: number;
   doubles: 1 | 6 | null;
+};
+
+export type CompanyEntry = {
+  type: UnitType;
+  upgrades: string[];
+  label?: string;
+};
+
+export type CompanyValidation = {
+  valid: boolean;
+  errors: string[];
+};
+
+export type OfficerDraft = {
+  name: string;
+  background: string;
+  traits: string[];
+};
+
+export type CompanyDraft = {
+  entries: CompanyEntry[];
+  officer: OfficerDraft;
+};
+
+export type SetupDraft = {
+  seed: number;
+  attacker: Player;
+  post1678: boolean;
+  companies: Record<Player, CompanyDraft>;
+  terrain: TerrainPiece[];
+  specialOrders: Record<Player, SpecialOrder[]>;
+  deployment: Record<Player, { x: number; y: number }[][]>;
 };

@@ -56,20 +56,27 @@ src/
   main.tsx
   App.tsx
   ui/
-    SetupScreen.tsx        # армия, офицер, миссия, местность
-    TableScreen.tsx        # стол, токены, фазы, кубики, лог
-    EndScreen.tsx          # Honour, итог, экспорт лога
-    UnitInspector.tsx
-    DicePanel.tsx
-    PhaseStepper.tsx
-    MeasureTool.tsx
-    TerrainEditor.tsx
+    SetupScreen.tsx        # мастер настройки (M1)
+    ArmyBuilder.tsx        # шаблоны и ручной набор 24 очков
+    OfficerEditor.tsx      # имя, background, трейты, бросок
+    TerrainEditor.tsx      # фигуры и категории местности
+    DeploymentPanel.tsx    # порядок и авто-расстановка
+    SpecialOrdersPanel.tsx # до 3 приказов, ручная оценка
+    PrivacyGate.tsx        # «передайте устройство»
+    TableScreen.tsx        # стол, токены, фазы, кубики, лог (M2+)
+    EndScreen.tsx          # Honour, итог, экспорт лога (M4)
+    UnitInspector.tsx      # M2
+    DicePanel.tsx          # M3
+    PhaseStepper.tsx       # M2
+    MeasureTool.tsx        # M2
   components/
     Token.tsx
     ZoneOverlay.tsx
     RulerOverlay.tsx
   engine/
     index.ts               # публичный API
+    company.ts             # стоимость, валидация, инстанцирование
+    officer.ts             # таблицы 2d6/3d6, генерация офицера
     activation.ts          # приказы, дабл-1/6
     shoot.ts
     attack.ts
@@ -87,10 +94,12 @@ src/
     officerTraits.json
     doubleTable.json
     sampleCompanies.json
+    specialOrders.json     # примеры приказов 1–3 Honour
     missions/missionA.json
   store/
     gameStore.ts
   i18n/
+    index.ts
     ru.ts
     en.ts
   test/
@@ -161,6 +170,7 @@ type Unit = {
   id: string;
   player: Player;
   type: UnitType;
+  label?: string;          // историческое название из sampleCompanies
   upgrades: UpgradeId[];
   models: Model[];
   wavering: boolean;
@@ -227,6 +237,20 @@ type GameState = {
     finalTurn: boolean;
   };
   ended: boolean;
+};
+
+// Черновик настройки (M1), живёт в том же store, но в GameState не входит.
+type CompanyEntry = { type: UnitType; upgrades: string[]; label?: string };
+type OfficerDraft = { name: string; background: string; traits: string[] };
+type CompanyDraft = { entries: CompanyEntry[]; officer: OfficerDraft };
+type SetupDraft = {
+  seed: number;
+  attacker: Player;
+  post1678: boolean;
+  companies: Record<Player, CompanyDraft>;
+  terrain: TerrainPiece[];
+  specialOrders: Record<Player, {text: string; value: number; done: boolean | null}[]>;
+  deployment: Record<Player, {x: number; y: number}[][]>; // [юнит][модель]
 };
 ```
 
@@ -295,9 +319,11 @@ scoreHonour(state): Record<Player, number>
 | `officerTraits.json` | 18 строк таблицы 3d6 |
 | `doubleTable.json` | 6×2 событий для дабл-1/дабл-6 |
 | `sampleCompanies.json` | 14 списков с. 59–62 |
-| `missionA.json` | зоны, условия конца, схема подсчёта Honour |
+| `specialOrders.json` | примеры приказов стоимостью 1–3 Honour |
+| `missions/missionA.json` | зоны, условия конца, схема подсчёта Honour |
 
 Порог «выше половины» хранится как константа: `12-модельный юнит → 7`, `6-модельный → 4`, расчёт пушки → `4`.
+В `units.json` хранится и `baseRadius` в дюймах для отрисовки баз (25/30/40/50 мм).
 
 ---
 
@@ -474,6 +500,8 @@ scoreHonour(state): Record<Player, number>
 
 ### 13.15. Миссия A: Gå På!
 
+- Зоны фиксированы сценарием: **атакующий — North edge, защитник — South edge**.
+  Общее правило «атакующий выбирает зону первым» здесь не применяется.
 - Проверка конца — **в начале хода**, до активации.
 - Считаются все юниты на столе у обеих сторон; если ≤5 → бросок d6; если `d6 > число юнитов` → текущий ход финальный.
 - Компания из 3 юнитов поэтому проверяет условие уже на ходу 1 (известная особенность книги).
@@ -537,4 +565,8 @@ scoreHonour(state): Record<Player, number>
 - **M0 — завершена.** `npm test`: 4 файла / 21 тест зелёные. `npm run build` проходит.
   В каркасе проекта: каталог данных, типы, `Rng`, лог и снапшот для replay.
   Исправлена арифметика 2d6 в §10 и тестах (7+ = 21/36, не 15/36).
-- **M1 — следующая.** Army builder и настройка миссии A по §4 и §8.
+- **M1 — завершена.** `npm test`: 8 файлов / 39 тестов зелёные. `npm run build` проходит.
+  14 компаний из книги, ручной набор с валидацией 24 очков, офицер 2d6/3d6,
+  местность, авто-развёртывание по §4.1, Special Orders, privacy gate, RU/EN.
+  Зафиксировано: в миссии A зоны фиксированы North/South (§13.15).
+- **M2 — следующая.** SVG-стол, токены, линейка и перемещение.

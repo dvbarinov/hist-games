@@ -1,0 +1,168 @@
+[
+  {
+    "id": "eberstein",
+    "name": "Oberst Eberstein's Swedish Horse Company",
+    "era": "Thirty Years' War 1618–48",
+    "battle": "Poserna, 15 November 1632",
+    "points": 24,
+    "entries": [
+      { "type": "Gallopers", "count": 3, "upgrades": [] },
+      { "type": "RegimentalGun", "count": 1, "upgrades": [] },
+      { "type": "CommandedShot", "count": 4, "upgrades": [] }
+    ]
+  },
+  {
+    "id": "isolano",
+    "name": "Count Isolano's Imperial Croat Horse Company",
+    "era": "Thirty Years' War 1618–48",
+    "battle": "Poserna, 15 November 1632",
+    "points": 24,
+    "entries": [
+      { "type": "Dragoons", "count": 4, "upgrades": ["Veteran-Dragoons"] }
+    ]
+  },
+  {
+    "id": "lothian",
+    "name": "Earl of Lothian's Covenanters Irish Company",
+    "era": "English Civil Wars 1642–51",
+    "battle": "Fyvie, 28 October 1644",
+    "points": 24,
+    "entries": [
+      { "type": "Pike", "count": 2, "upgrades": ["Veteran-Pike"] },
+      { "type": "Shot", "count": 3, "upgrades": [] }
+    ]
+  },
+  {
+    "id": "monaltrie",
+    "name": "Monaltrie's Royalist Highland Company",
+    "era": "English Civil Wars 1642–51",
+    "battle": "Fyvie, 28 October 1644",
+    "points": 24,
+    "entries": [
+      { "type": "Clansmen", "count": 4, "upgrades": [] },
+      { "type": "CommandedShot", "count": 2, "upgrades": [] },
+      { "type": "Trotters", "count": 2, "upgrades": [] }
+    ]
+  },
+  {
+    "id": "scroope",
+    "name": "Colonel Scroope's Parliamentarians",
+    "era": "English Civil Wars 1642–51",
+    "battle": "St Neots, 10 July 1648",
+    "points": 24,
+    "entries": [
+      { "type": "Trotters", "count": 4, "upgrades": [] },
+      { "type": "RegimentalGun", "count": 1, "upgrades": [] },
+      { "type": "CommandedShot", "count": 2, "upgrades": [] }
+    ]
+  },
+  {
+    "id": "holland",
+    "name": "Earl of Holland's Royalists",
+    "era": "English Civil Wars 1642–51",
+    "battle": "St Neots, 10 July 1648",
+    "points": 24,
+    "entries": [
+      { "type": "Gallopers", "count": 2, "upgrades": ["Elite"] },
+      { "type": "ForlornHope", "count": 1, "upgrades": [] },
+      { "type": "Shot", "count": 2, "upgrades": ["Raw-Shot"] }
+    ]
+  },
+  {
+    "id": "czarniecki",
+    "name": "Stefan Czarniecki's Polish Company",
+    "era": "The Deluge 1655–60",
+    "battle": "Jarosław, 11 August 1656",
+    "points": 24,
+    "entries": [
+      {
+        "type": "Gallopers",
+        "count": 4,
+        "upgrades": ["Aggressive-Gallopers", "Elite"],
+        "label": "Winged Hussars"
+      }
+    ]
+  },
+  {
+    "id": "hammarskjold",
+    "name": "Colonel Peter Hammarskjöld's Swedish Company",
+    "era": "The Deluge 1655–60",
+    "battle": "Jarosław, 11 August 1656",
+    "points": 24,
+    "entries": [
+      { "type": "Gallopers", "count": 2, "upgrades": [] },
+      { "type": "CommandedShot", "count": 2, "upgrades": [] },
+      { "type": "Trotters", "count": 3, "upgrades": [] }
+    ]
+  },
+  {
+    "id": "skytte",
+    "name": "Lieutenant Nils Skytte's Company",
+    "era": "Scanian War 1675–79",
+    "battle": "Örkeneds Socken, 22 April 1678",
+    "points": 24,
+    "entries": [
+      { "type": "Pike", "count": 1, "upgrades": [] },
+      { "type": "Shot", "count": 2, "upgrades": [] },
+      { "type": "CommandedShot", "count": 1, "upgrades": [] },
+      { "type": "Gallopers", "count": 1, "upgrades": [] },
+      { "type": "Shot", "count": 2, "upgrades": ["Raw-Shot"] }
+    ]
+  },
+  {
+    "id": "andersen",
+    "name": "Captain Niels Andersen's Company",
+    "era": "Scanian War 1675–79",
+    "battle": "Örkeneds Socken, 22 April 1678",
+    "points": 24,
+    "entries": [
+      { "type": "Dragoons", "count": 3, "upgrades": [] },
+      { "type": "CommandedShot", "count": 3, "upgrades": ["Veteran-CommandedShot"] }
+    ]
+  },
+  {
+    "id": "schuyler",
+    "name": "Major Peter Schuyler's British Company",
+    "era": "King William's War 1688–97",
+    "battle": "Battle of La Prairie, 11 August 1691",
+    "points": 24,
+    "entries": [
+      { "type": "Shot", "count": 3, "upgrades": [] },
+      { "type": "Pike", "count": 2, "upgrades": ["Raw-Pike"] },
+      { "type": "Clansmen", "count": 2, "upgrades": [] }
+    ]
+  },
+  {
+    "id": "valrenne",
+    "name": "Captain Philippe Valrenne's French Company",
+    "era": "King William's War 1688–97",
+    "battle": "Battle of La Prairie, 11 August 1691",
+    "points": 24,
+    "entries": [
+      { "type": "ForlornHope", "count": 2, "upgrades": [] },
+      { "type": "Shot", "count": 1, "upgrades": [] },
+      { "type": "CommandedShot", "count": 2, "upgrades": ["Veteran-CommandedShot"] }
+    ]
+  },
+  {
+    "id": "hierta",
+    "name": "Captain Fabian Hierta's Swedish Lifeguard Company",
+    "era": "Great Northern War 1700–21",
+    "battle": "Holowczyn, 4 July 1708",
+    "points": 24,
+    "entries": [
+      { "type": "Pike", "count": 2, "upgrades": [] },
+      { "type": "Shot", "count": 4, "upgrades": [] }
+    ]
+  },
+  {
+    "id": "repnin",
+    "name": "Repnin's Russian Grenadier Company",
+    "era": "Great Northern War 1700–21",
+    "battle": "Holowczyn, 4 July 1708",
+    "points": 24,
+    "entries": [
+      { "type": "ForlornHope", "count": 3, "upgrades": ["Veteran-ForlornHope"] }
+    ]
+  }
+]

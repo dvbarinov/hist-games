@@ -1,0 +1,92 @@
+[
+  {
+    "id": "personal",
+    "value": 3,
+    "en": "This time it's personal — kill the enemy Officer in a duel or Attack.",
+    "ru": "На этот раз лично — убить офицера врага в дуэли или атаке."
+  },
+  {
+    "id": "standFirm",
+    "value": 3,
+    "en": "Stand firm — none of your units may rout or retreat off the table.",
+    "ru": "Стоять насмерть — ни один юнит не бежит и не отступает за край стола."
+  },
+  {
+    "id": "handkerchief",
+    "value": 3,
+    "en": "Draw no more than your handkerchief — your Officer's unit may not Attack or Shoot, nor be Attacked.",
+    "ru": "Не вынимать больше платка — юнит офицера не атакует, не стреляет и не подвергается атаке."
+  },
+  {
+    "id": "hens",
+    "value": 3,
+    "en": "The hens attack the fox — your lowest-value unit must force your opponent's highest-value unit to retreat or be wiped out.",
+    "ru": "Куры атакуют лису — ваш самый дешёвый юнит должен обратить в бегство или уничтожить самый дорогой юнит врага."
+  },
+  {
+    "id": "slice",
+    "value": 3,
+    "en": "Slice them in half — rout or kill units worth 12 points in one turn.",
+    "ru": "Разрезать пополам — обратить в бегство или уничтожить юниты на 12 очков за один ход."
+  },
+  {
+    "id": "butchersBill",
+    "value": 2,
+    "en": "Beat the butcher's bill — rout or kill more enemy units than you lose.",
+    "ru": "Перебить больше — обратить в бегство или уничтожить больше вражеских юнитов, чем потерять своих."
+  },
+  {
+    "id": "noMercy",
+    "value": 2,
+    "en": "Show no mercy — rout or kill at least half of the enemy's units.",
+    "ru": "Без пощады — обратить в бегство или уничтожить не менее половины юнитов врага."
+  },
+  {
+    "id": "pikes",
+    "value": 2,
+    "en": "Push of the pikes — rout or kill more models with Attacks than with Shooting.",
+    "ru": "Натиск пик — обратить в бегство или уничтожить больше моделей в ближнем бою, чем стрельбой."
+  },
+  {
+    "id": "jib",
+    "value": 2,
+    "en": "I dislike the cut of their jib — rout or kill the opponent's highest-value unit.",
+    "ru": "Мне не нравится их выправка — обратить в бегство или уничтожить самый дорогой юнит врага."
+  },
+  {
+    "id": "strikeHard",
+    "value": 2,
+    "en": "Strike them hard — destroy two enemy units in one turn.",
+    "ru": "Ударить сильно — уничтожить два вражеских юнита за один ход."
+  },
+  {
+    "id": "charge",
+    "value": 1,
+    "en": "Charge — one of your units must declare the game's first Attack.",
+    "ru": "Атака — один из ваших юнитов должен объявить первую атаку игры."
+  },
+  {
+    "id": "breakThem",
+    "value": 1,
+    "en": "Break them — one enemy unit must make the game's first failed Morale test.",
+    "ru": "Сломать их — вражеский юнит должен провалить первый тест морали в игре."
+  },
+  {
+    "id": "eatTheRich",
+    "value": 1,
+    "en": "Eat the rich — your Officer must issue a challenge; a refusal still counts.",
+    "ru": "Ограбить богачей — офицер должен вызвать на дуэль; отказ тоже считается."
+  },
+  {
+    "id": "allOut",
+    "value": 1,
+    "en": "All-out attack — each of your units must make at least one Attack.",
+    "ru": "Тотальная атака — каждый ваш юнит должен хотя бы раз атаковать."
+  },
+  {
+    "id": "rings",
+    "value": 1,
+    "en": "Run rings around them — at the end of a turn, one of your units is closer to the enemy baseline than any of theirs.",
+    "ru": "Обойти вокруг — в конце хода один из ваших юнитов ближе к вражеской базовой линии, чем любые вражеские."
+  }
+]
