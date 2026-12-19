@@ -311,6 +311,11 @@ button.primary {
   font-size: 0.88rem;
 }
 
+.wrap { flex-wrap: wrap; }
+.options-row { display: flex; gap: 0.75rem; flex-wrap: wrap; margin: 0.5rem 0; font-size: 0.9rem; }
+.options-row label { display: flex; gap: 0.35rem; align-items: center; font-weight: normal; }
+.small { font-size: 0.8rem; }
+
 @media (max-width: 980px) {
   .table-layout {
     grid-template-columns: 1fr;

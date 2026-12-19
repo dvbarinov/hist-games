@@ -77,13 +77,15 @@ src/
     index.ts               # публичный API
     company.ts             # стоимость, валидация, инстанцирование
     officer.ts             # таблицы 2d6/3d6, генерация офицера
-    activation.ts          # приказы, дабл-1/6
-    shoot.ts
-    attack.ts
-    morale.ts
+    activation.ts          # приказы/тесты активации
+    shoot.ts               # стрельба, хиты, потери
+    attack.ts              # рукопашная, потери, победитель
+    morale.ts              # мораль, Wavering, Rally
+    dice.ts                # 2d6/d6 helpers
+    combat.ts              # stamina/потери/удаление моделей
     geometry.ts            # расстояния, сцепление, зоны 1"/3", перемещение
-    hazard.ts              # Lucky Blow, ранения офицера
-    terrain.ts             # категории, LOS, cover
+    hazard.ts              # Lucky Blow, ранения офицера (M4)
+    terrain.ts             # категории, LOS, cover (M4)
     missionA.ts            # условия конца и подсчёт
     rng.ts
     log.ts
@@ -578,4 +580,12 @@ scoreHonour(state): Record<Player, number>
   линейка с кругами 1"/3", инспектор юнита, PhaseStepper.
   Движок: `geometry.ts` проверяет сцепление 3" (центр пушки — gun-модель),
   запрет <1" к союзникам и <3" к врагам, границы стола; невалидный ход откатывается.
-- **M3 — следующая.** Стрельба, атака, реакции, мораль, Wavering.
+- **M3 — базовый боевой цикл завершён.** `npm test`: 14 файлов / 64 теста зелёные. `npm run build` проходит.
+  Движок: `dice.ts`, `combat.ts`, `morale.ts`, `activation.ts`, `shoot.ts`, `attack.ts`.
+  Стрельба (d6 на модель, shootValue, дальность/укрытие, First Salvo, stamina/cover),
+  атака (attack/defence d6, rough terrain = 5+/Stamina 2, ничья -> защитник),
+  мораль (2d6 - потери - штраф за пол-роты + бонус офицера; fail = Wavering/retreat, 0- = rout, повторный fail wavering = -1 модель),
+  rally (успех снимает Wavering, провал -1 модель), активации Move/Shoot/Attack (2d6).
+  UI: панель боя (target, тест активации, Shoot/Attack/Rally/End turn), авто-мораль при потерях, Shift+click для цели.
+  Ограничения M3 (вынести в M4): авто-реакции/контратака/evade, автоследование и отступление,
+  Lucky Blow/раны офицера, LOS/укрытие геометрически, Wild Charge принудительно.

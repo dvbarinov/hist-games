@@ -11,8 +11,8 @@ npm run dev
 npm run build
 ```
 
-M2 завершена: каркас Vite + React + TS + Vitest, каталог данных, типы,
-детерминированный RNG, лог партии, Army builder, офицер, местность,
-развёртывание, Special Orders, privacy gate, RU/EN, SVG-стол 48×36",
-токены с drag-and-drop, линейка, инспектор, PhaseStepper, проверка
-сцепления/зон и 45 тестов.
+M3 (базовый боевой цикл) завершена: M0–M2 + движок dice/combat/morale/
+activation/shoot/attack, панель боя (тесты активации, стрельба, атака,
+rally, end turn), авто-мораль при потерях, Shift+click для выбора цели,
+64 теста. React/Vitest warnings в консоли тестов исходят из существующего
+setup.test и не ломают результат.

@@ -25,16 +25,26 @@ export default function TableScreen() {
   const ui = useGameStore((s) => s.ui);
   const selectUnit = useGameStore((s) => s.selectUnit);
   const selectModel = useGameStore((s) => s.selectModel);
+  const selectTarget = useGameStore((s) => s.selectTarget);
   const toggleGrid = useGameStore((s) => s.toggleGrid);
   const toggleMeasure = useGameStore((s) => s.toggleMeasure);
   const setRuler = useGameStore((s) => s.setRuler);
   const moveModel = useGameStore((s) => s.moveModel);
   const log = useGameStore((s) => s.log);
   const backToSetup = useGameStore((s) => s.backToSetup);
+  const attemptActivation = useGameStore((s) => s.attemptActivation);
+  const doShoot = useGameStore((s) => s.doShoot);
+  const doAttack = useGameStore((s) => s.doAttack);
+  const doRally = useGameStore((s) => s.doRally);
+  const endActivation = useGameStore((s) => s.endActivation);
+  const endTurn = useGameStore((s) => s.endTurn);
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [drag, setDrag] = useState<DragState>(null);
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
+  const [longRange, setLongRange] = useState(false);
+  const [targetInCover, setTargetInCover] = useState(false);
+  const [attackTerrain, setAttackTerrain] = useState<'open' | 'rough' | 'cover' | 'roughCover'>('open');
 
   const { width, height } = missionA.table;
 
@@ -79,20 +89,20 @@ export default function TableScreen() {
       ? Math.hypot(ui.rulerEnd.x - ui.rulerStart.x, ui.rulerEnd.y - ui.rulerStart.y)
       : null;
 
+  const enemyUnits = state.units.filter((u) => u.player !== state.activePlayer && u.models.length > 0);
+  const selectedUnit = state.units.find((u) => u.id === ui.selectedUnitId) ?? null;
+
   return (
     <main className="table-screen">
       <header className="table-header">
         <div>
-          <h1>The Pikeman’s Lament — Mission A: Gå På!</h1>
-          <p className="muted">Ход {state.turn} · активный игрок {state.activePlayer === 0 ? 'A' : 'B'}</p>
+          <h1>The Pikeman's Lament - Mission A: Ga Pa!</h1>
+          <p className="muted">Turn {state.turn} · active player {state.activePlayer === 0 ? 'A' : 'B'}</p>
         </div>
         <div className="table-tools">
-          <button type="button" className={ui.gridOn ? 'active' : ''} onClick={toggleGrid}>
-            Grid 1"
-          </button>
-          <button type="button" className={ui.measureOn ? 'active' : ''} onClick={toggleMeasure}>
-            Линейка
-          </button>
+          <button type="button" className={ui.gridOn ? 'active' : ''} onClick={toggleGrid}>Grid 1"</button>
+          <button type="button" className={ui.measureOn ? 'active' : ''} onClick={toggleMeasure}>Ruler</button>
+          <button type="button" onClick={endTurn}>End turn</button>
           <button type="button" onClick={backToSetup}>Setup</button>
         </div>
       </header>
@@ -102,9 +112,9 @@ export default function TableScreen() {
       <div className="table-layout">
         <div className="table-board card">
           <div className="board-meta">
-            <span>4×3' (48×36")</span>
-            {rulerDistance !== null && <span>Расстояние: <strong>{rulerDistance.toFixed(2)}"</strong></span>}
-            {ui.measureOn && <span className="muted">Режим линейки: кликни две точки</span>}
+            <span>4x3' (48x36")</span>
+            {rulerDistance !== null && <span>Distance: <strong>{rulerDistance.toFixed(2)}"</strong></span>}
+            {ui.measureOn && <span className="muted">Ruler mode: click two points</span>}
           </div>
           <svg
             ref={svgRef}
@@ -130,33 +140,10 @@ export default function TableScreen() {
 
             {state.terrain.map((piece) => {
               if (piece.shape.kind === 'circle') {
-                return (
-                  <circle
-                    key={piece.id}
-                    cx={piece.shape.x}
-                    cy={piece.shape.y}
-                    r={piece.shape.radius}
-                    fill="#7a8a63"
-                    fillOpacity={0.28}
-                    stroke="#5e6a4a"
-                    strokeWidth={0.1}
-                  />
-                );
+                return <circle key={piece.id} cx={piece.shape.x} cy={piece.shape.y} r={piece.shape.radius} fill="#7a8a63" fillOpacity={0.28} stroke="#5e6a4a" strokeWidth={0.1} />;
               }
               if (piece.shape.kind === 'rect') {
-                return (
-                  <rect
-                    key={piece.id}
-                    x={piece.shape.x}
-                    y={piece.shape.y}
-                    width={piece.shape.width}
-                    height={piece.shape.height}
-                    fill="#7a8a63"
-                    fillOpacity={0.28}
-                    stroke="#5e6a4a"
-                    strokeWidth={0.1}
-                  />
-                );
+                return <rect key={piece.id} x={piece.shape.x} y={piece.shape.y} width={piece.shape.width} height={piece.shape.height} fill="#7a8a63" fillOpacity={0.28} stroke="#5e6a4a" strokeWidth={0.1} />;
               }
               const points = piece.shape.points.map((p) => `${p.x},${p.y}`).join(' ');
               return <polygon key={piece.id} points={points} fill="#7a8a63" fillOpacity={0.28} stroke="#5e6a4a" strokeWidth={0.1} />;
@@ -173,6 +160,10 @@ export default function TableScreen() {
                   selected={ui.selectedUnitId === unit.id && ui.selectedModelId === model.id}
                   onPointerDown={(event) => {
                     event.stopPropagation();
+                    if (event.shiftKey && ui.selectedUnitId && ui.selectedUnitId !== unit.id) {
+                      selectTarget(unit.id);
+                      return;
+                    }
                     selectUnit(unit.id);
                     selectModel(model.id);
                     if (ui.measureOn || !svgRef.current) return;
@@ -180,31 +171,72 @@ export default function TableScreen() {
                     setDrag({ unitId: unit.id, modelId: model.id, pointerId: event.pointerId });
                     setDragStart({ x: model.x, y: model.y });
                     (event.target as Element).setPointerCapture?.(event.pointerId);
-                    // prevent click creating ruler point
                     void point;
                   }}
                 />
               )),
             )}
+
+            {ui.selectedTargetId && (() => {
+              const target = state.units.find((u) => u.id === ui.selectedTargetId);
+              if (!target || target.models.length === 0) return null;
+              const m = target.models[0];
+              return <circle cx={m.x} cy={m.y} r={m.baseRadius + 0.6} fill="none" stroke="#d64545" strokeWidth={0.14} strokeDasharray="0.4 0.2" />;
+            })()}
           </svg>
         </div>
 
         <div className="side-panel">
           <UnitInspector />
+
           <section className="card">
-            <h2>Подсказка</h2>
-            <ul className="hint-list">
-              <li>Тяни модели мышью.</li>
-              <li>Сцепление: в 3" от центральной модели (для пушки — сама пушка).</li>
-              <li>Зоны: 1" между союзниками, 3" до врагов.</li>
-              <li>Линейка: включи режим и кликни две точки.</li>
-            </ul>
+            <h2>Combat</h2>
+            <p className="muted">Active: {selectedUnit ? (selectedUnit.label ?? selectedUnit.type) : 'none'}</p>
+            <div className="field">
+              <label>Target</label>
+              <select value={ui.selectedTargetId ?? ''} onChange={(e) => selectTarget(e.target.value || null)}>
+                <option value="">(none)</option>
+                {enemyUnits.map((u) => (
+                  <option key={u.id} value={u.id}>{u.label ?? u.type} ({u.models.length})</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="button-row wrap">
+              <button type="button" onClick={() => attemptActivation('move')}>Test Move</button>
+              <button type="button" onClick={() => attemptActivation('shoot')}>Test Shoot</button>
+              <button type="button" onClick={() => attemptActivation('attack')}>Test Attack</button>
+            </div>
+
+            <div className="options-row">
+              <label><input type="checkbox" checked={longRange} onChange={(e) => setLongRange(e.target.checked)} /> Long range (-1)</label>
+              <label><input type="checkbox" checked={targetInCover} onChange={(e) => setTargetInCover(e.target.checked)} /> Target in cover</label>
+            </div>
+
+            <div className="field">
+              <label>Attack terrain</label>
+              <select value={attackTerrain} onChange={(e) => setAttackTerrain(e.target.value as any)}>
+                <option value="open">Open</option>
+                <option value="rough">Rough (A/D 5+, Stamina 2)</option>
+                <option value="cover">Cover (+1 stamina)</option>
+                <option value="roughCover">Rough+Cover</option>
+              </select>
+            </div>
+
+            <div className="button-row wrap">
+              <button type="button" onClick={() => doShoot({ longRange, targetInCover })}>Resolve Shoot</button>
+              <button type="button" onClick={() => doAttack({ terrain: attackTerrain })}>Resolve Attack</button>
+              <button type="button" onClick={doRally}>Rally</button>
+              <button type="button" onClick={endActivation}>End activation</button>
+            </div>
+            <p className="muted small">Tip: Shift+click a model to set target. Shoot/Attack auto-roll morale on casualties.</p>
           </section>
+
           <section className="card">
-            <h2>Лог</h2>
+            <h2>Log</h2>
             <ul className="log-list">
-              {state.log.slice(-8).map((entry, index) => (
-                <li key={`${entry.turn}-${index}`}>{entry.kind}: {entry.result}</li>
+              {state.log.slice(-10).map((entry, index) => (
+                <li key={`${entry.turn}-${index}-${entry.kind}`}>T{entry.turn} [{entry.kind}] {entry.result}</li>
               ))}
             </ul>
           </section>

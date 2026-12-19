@@ -2,12 +2,20 @@ import { create } from 'zustand';
 import {
   Rng,
   applyModelMove,
+  applyMoraleOutcome,
+  applyRally,
   autoDeployUnits,
   createInitialGameState,
   createOfficer,
   entriesFromTemplate,
   instantiateCompany,
   makeLogEntry,
+  markActivated,
+  moraleTest,
+  orderedActivation,
+  rallyTest,
+  resolveAttack,
+  resolveShoot,
   rollOfficerDraft,
   sampleCompanies,
   validateCompany,
@@ -30,6 +38,7 @@ export type Screen = 'setup' | 'table' | 'end';
 export type TableUi = {
   selectedUnitId: string | null;
   selectedModelId: string | null;
+  selectedTargetId: string | null;
   gridOn: boolean;
   measureOn: boolean;
   rulerStart: { x: number; y: number } | null;
@@ -39,11 +48,14 @@ export type TableUi = {
 const defaultUi = (): TableUi => ({
   selectedUnitId: null,
   selectedModelId: null,
+  selectedTargetId: null,
   gridOn: true,
   measureOn: false,
   rulerStart: null,
   rulerEnd: null,
 });
+
+let rng = new Rng(1);
 
 function defaultCompany(player: Player): CompanyDraft {
   const template = sampleCompanies[player === 0 ? 0 : 3];
@@ -106,11 +118,19 @@ export type GameStore = {
 
   selectUnit: (unitId: string | null) => void;
   selectModel: (modelId: string | null) => void;
+  selectTarget: (unitId: string | null) => void;
   toggleGrid: () => void;
   toggleMeasure: () => void;
   setRuler: (start: { x: number; y: number } | null, end: { x: number; y: number } | null) => void;
   moveModel: (unitId: string, modelId: string, x: number, y: number) => void;
   setPhase: (phase: GameState['phase']) => void;
+
+  attemptActivation: (kind: 'move' | 'attack' | 'shoot' | 'skirmish') => void;
+  doShoot: (options?: { longRange?: boolean; targetInCover?: boolean }) => void;
+  doAttack: (options?: { terrain?: 'open' | 'rough' | 'cover' | 'roughCover' }) => void;
+  doRally: () => void;
+  endActivation: () => void;
+  endTurn: () => void;
 };
 
 export const useGameStore = create<GameStore>((set) => {
@@ -270,6 +290,7 @@ export const useGameStore = create<GameStore>((set) => {
         set({ setupError: errors.join('; ') });
         return false;
       }
+      rng = new Rng(setup.seed);
 
       const units = ([0, 1] as Player[]).flatMap((player) => {
         const entries = setup.companies[player].entries;
@@ -326,14 +347,16 @@ export const useGameStore = create<GameStore>((set) => {
 
     backToSetup: () => set({ screen: 'setup' }),
 
-    reset: (seed = 1) =>
+    reset: (seed = 1) => {
+      rng = new Rng(seed);
       set({
         screen: 'setup',
         setup: createInitialSetup(seed),
         setupError: null,
         state: createInitialGameState(seed),
         ui: defaultUi(),
-      }),
+      });
+    },
 
     log: (input) =>
       set((s) => ({
@@ -348,6 +371,7 @@ export const useGameStore = create<GameStore>((set) => {
 
     selectUnit: (selectedUnitId) => set((s) => ({ ui: { ...s.ui, selectedUnitId } })),
     selectModel: (selectedModelId) => set((s) => ({ ui: { ...s.ui, selectedModelId } })),
+    selectTarget: (selectedTargetId) => set((s) => ({ ui: { ...s.ui, selectedTargetId } })),
     toggleGrid: () => set((s) => ({ ui: { ...s.ui, gridOn: !s.ui.gridOn } })),
     toggleMeasure: () =>
       set((s) => ({
@@ -365,5 +389,135 @@ export const useGameStore = create<GameStore>((set) => {
         return { state: next };
       }),
     setPhase: (phase) => set((s) => ({ state: { ...s.state, phase } })),
+
+    attemptActivation: (kind) =>
+      set((s) => {
+        const unitId = s.ui.selectedUnitId;
+        if (!unitId) return s;
+        const unit = s.state.units.find((u) => u.id === unitId);
+        if (!unit) return s;
+        if (unit.wavering) {
+          return {
+            state: {
+              ...s.state,
+              log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: 'Wavering unit cannot be ordered (Rally only)' })],
+            },
+          };
+        }
+        const result = orderedActivation(s.state, unitId, kind, rng);
+        const msg = result.auto
+          ? `${kind}: auto success`
+          : `${kind}: ${result.success ? 'PASS' : 'FAIL'} (${result.dice.join('+')}${result.total !== result.dice[0] + result.dice[1] ? '' : ''}=${result.total} vs ${result.target}+)${result.doubles ? ` DOUBLE ${result.doubles}` : ''}`;
+        let nextState = result.success ? s.state : markActivated(s.state, unitId);
+        // mark activated on shoot/attack attempt to keep flow simple
+        if (result.success && (kind === 'shoot' || kind === 'attack')) {
+          // actual resolution will mark activated
+        }
+        return {
+          state: {
+            ...nextState,
+            log: [...nextState.log, makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'activation', unitId, dice: result.dice, total: result.total, target: result.target, result: msg })],
+          },
+        };
+      }),
+
+    doShoot: (options) =>
+      set((s) => {
+        const shooterId = s.ui.selectedUnitId;
+        const targetId = s.ui.selectedTargetId;
+        if (!shooterId || !targetId) return s;
+        try {
+          const { state: afterShoot, result } = resolveShoot(s.state, shooterId, targetId, rng, options ?? {});
+          let nextState = afterShoot;
+          const logs = [
+            makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'shoot', unitId: shooterId, dice: result.dice, result: `Shoot: ${result.hits} hits, ${result.casualties} casualties to ${targetId}` }),
+          ];
+          if (result.casualties > 0) {
+            const outcome = moraleTest(nextState, targetId, rng);
+            nextState = applyMoraleOutcome(nextState, targetId, outcome);
+            logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'morale', unitId: targetId, dice: outcome.dice, total: outcome.score, target: outcome.target, result: `Morale: ${outcome.outcome} (score ${outcome.score} vs ${outcome.target}+)` }));
+          }
+          return { state: { ...nextState, log: [...nextState.log, ...logs] } };
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Shoot failed';
+          return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'shoot', unitId: shooterId, result: `Error: ${msg}` })] } };
+        }
+      }),
+
+    doAttack: (options) =>
+      set((s) => {
+        const attackerId = s.ui.selectedUnitId;
+        const defenderId = s.ui.selectedTargetId;
+        if (!attackerId || !defenderId) return s;
+        try {
+          const { state: afterAttack, result } = resolveAttack(s.state, attackerId, defenderId, rng, options ?? {});
+          let nextState = afterAttack;
+          const logs = [
+            makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'attack', unitId: attackerId, result: `Attack: A hits ${result.attackHits} (cas ${result.defenderCasualties}), D hits ${result.defenceHits} (cas ${result.attackerCasualties}), ${result.attackerWon ? 'attacker wins' : 'defender wins/tie'}` }),
+          ];
+          if (result.defenderCasualties > 0) {
+            const defender = nextState.units.find((u) => u.id === defenderId);
+            if (defender && defender.models.length > 0) {
+              const outcome = moraleTest(nextState, defenderId, rng);
+              nextState = applyMoraleOutcome(nextState, defenderId, outcome);
+              logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'morale', unitId: defenderId, dice: outcome.dice, total: outcome.score, target: outcome.target, result: `Morale(defender): ${outcome.outcome}` }));
+            }
+          }
+          if (result.attackerCasualties > 0) {
+            const attacker = nextState.units.find((u) => u.id === attackerId);
+            if (attacker && attacker.models.length > 0) {
+              const outcome = moraleTest(nextState, attackerId, rng);
+              nextState = applyMoraleOutcome(nextState, attackerId, outcome);
+              logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'morale', unitId: attackerId, dice: outcome.dice, total: outcome.score, target: outcome.target, result: `Morale(attacker): ${outcome.outcome}` }));
+            }
+          }
+          return { state: { ...nextState, log: [...nextState.log, ...logs] } };
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Attack failed';
+          return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'attack', unitId: attackerId, result: `Error: ${msg}` })] } };
+        }
+      }),
+
+    doRally: () =>
+      set((s) => {
+        const unitId = s.ui.selectedUnitId;
+        if (!unitId) return s;
+        const result = rallyTest(s.state, unitId, rng);
+        const nextState = applyRally(s.state, unitId, result);
+        return {
+          state: {
+            ...nextState,
+            log: [...nextState.log, makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'rally', unitId, dice: result.dice, total: result.score, target: result.target, result: `Rally: ${result.success ? 'SUCCESS' : 'FAIL'} (${result.score} vs ${result.target}+)` })],
+          },
+        };
+      }),
+
+    endActivation: () =>
+      set((s) => {
+        const unitId = s.ui.selectedUnitId;
+        if (!unitId) return s;
+        return { state: markActivated(s.state, unitId) };
+      }),
+
+    endTurn: () =>
+      set((s) => {
+        const nextPlayer: 0 | 1 = s.state.activePlayer === 0 ? 1 : 0;
+        const nextTurn = nextPlayer === 0 ? s.state.turn + 1 : s.state.turn;
+        return {
+          state: {
+            ...s.state,
+            activePlayer: nextPlayer,
+            turn: nextTurn,
+            phase: 'ordered',
+            units: s.state.units.map((u) => ({
+              ...u,
+              activatedThisPhase: false,
+              rallyTestedThisPhase: false,
+              wildChargeTestedThisPhase: false,
+            })),
+            log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'event', result: `End turn. Active -> Player ${nextPlayer === 0 ? 'A' : 'B'}` })],
+          },
+        };
+      }),
   };
 });

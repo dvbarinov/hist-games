@@ -1,0 +1,84 @@
+import { getProfile } from './company';
+import { casualtiesFromHits, removeCasualties, unitById } from './combat';
+import { countHits, rollD6 } from './dice';
+import type { GameState } from './types';
+import type { Rng } from './rng';
+
+export type ShootResult = {
+  hits: number;
+  diceRolled: number;
+  dice: number[];
+  casualties: number;
+  moraleTestTriggered: boolean;
+};
+
+export type ShootOptions = {
+  longRange?: boolean;
+  targetInCover?: boolean;
+  targetObstacle?: boolean;
+  firstSalvo?: boolean; // Pike/Shot/Commanded Shot/Dragoons get +1 on first salvo
+  skirmishTargetAtLongRange?: boolean;
+  extraHitModifier?: number; // e.g. officer trait
+  diceCountOverride?: number;
+};
+
+export function resolveShoot(
+  state: GameState,
+  shooterId: string,
+  targetId: string,
+  rng: Rng,
+  options: ShootOptions = {},
+): { state: GameState; result: ShootResult } {
+  const shooter = unitById(state, shooterId);
+  const target = unitById(state, targetId);
+  const shooterProfile = getProfile(shooter.type);
+  const targetProfile = getProfile(target.type);
+
+  if (shooterProfile.shootValue === null || shooterProfile.shoot === null) {
+    throw new Error(`${shooter.type} cannot shoot`);
+  }
+
+  const diceCount = options.diceCountOverride ?? shooter.models.length;
+  const dice = rollD6(rng, diceCount);
+
+  let hitModifier = 0;
+  if (options.longRange) hitModifier -= 1;
+  if (options.targetInCover) hitModifier -= 1;
+  if (options.targetObstacle) hitModifier -= 1;
+  if (options.skirmishTargetAtLongRange) hitModifier -= 1;
+  if (options.firstSalvo && shooterProfile.specialRules.some((r) => r.toLowerCase().includes('first salvo'))) {
+    hitModifier += 1;
+  }
+  if (options.extraHitModifier) hitModifier += options.extraHitModifier;
+
+  const hits = countHits(dice, shooterProfile.shootValue, hitModifier);
+
+  let stamina = targetProfile.stamina;
+  if (options.targetInCover) stamina += 1;
+
+  const { casualties } = casualtiesFromHits(hits, stamina);
+  const next = removeCasualties(state, targetId, casualties);
+
+  const result: ShootResult = {
+    hits,
+    diceRolled: diceCount,
+    dice,
+    casualties,
+    moraleTestTriggered: casualties > 0,
+  };
+
+  // mark first salvo used
+  const finalState = {
+    ...next,
+    units: next.units.map((unit) =>
+      unit.id === shooterId ? { ...unit, firstSalvoUsed: true, activatedThisPhase: true } : unit,
+    ),
+  };
+
+  return { state: finalState, result };
+}
+
+export function canShoot(unitType: string): boolean {
+  const profile = getProfile(unitType as any);
+  return profile.shoot !== null && profile.shootValue !== null;
+}
