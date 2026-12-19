@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import {
   Rng,
+  applyModelMove,
   autoDeployUnits,
   createInitialGameState,
   createOfficer,
@@ -25,6 +26,24 @@ import type {
 import type { Lang } from '../i18n';
 
 export type Screen = 'setup' | 'table' | 'end';
+
+export type TableUi = {
+  selectedUnitId: string | null;
+  selectedModelId: string | null;
+  gridOn: boolean;
+  measureOn: boolean;
+  rulerStart: { x: number; y: number } | null;
+  rulerEnd: { x: number; y: number } | null;
+};
+
+const defaultUi = (): TableUi => ({
+  selectedUnitId: null,
+  selectedModelId: null,
+  gridOn: true,
+  measureOn: false,
+  rulerStart: null,
+  rulerEnd: null,
+});
 
 function defaultCompany(player: Player): CompanyDraft {
   const template = sampleCompanies[player === 0 ? 0 : 3];
@@ -56,6 +75,7 @@ export type GameStore = {
   setup: SetupDraft;
   setupError: string | null;
   state: GameState;
+  ui: TableUi;
 
   setLang: (lang: Lang) => void;
   setSeed: (seed: number) => void;
@@ -82,7 +102,15 @@ export type GameStore = {
   startGame: () => boolean;
   backToSetup: () => void;
   reset: (seed?: number) => void;
-  log: (input: LogInput) => void;
+  log: (input: Omit<LogInput, 'turn' | 'phase'>) => void;
+
+  selectUnit: (unitId: string | null) => void;
+  selectModel: (modelId: string | null) => void;
+  toggleGrid: () => void;
+  toggleMeasure: () => void;
+  setRuler: (start: { x: number; y: number } | null, end: { x: number; y: number } | null) => void;
+  moveModel: (unitId: string, modelId: string, x: number, y: number) => void;
+  setPhase: (phase: GameState['phase']) => void;
 };
 
 export const useGameStore = create<GameStore>((set) => {
@@ -103,6 +131,7 @@ export const useGameStore = create<GameStore>((set) => {
     setup: createInitialSetup(1),
     setupError: null,
     state: createInitialGameState(1),
+    ui: defaultUi(),
 
     setLang: (lang) => set({ lang }),
     setSeed: (seed) => set((s) => ({ setup: { ...s.setup, seed }, setupError: null })),
@@ -291,7 +320,7 @@ export const useGameStore = create<GameStore>((set) => {
         ],
       };
 
-      set({ state, screen: 'table', setupError: null });
+      set({ state, screen: 'table', setupError: null, ui: defaultUi() });
       return true;
     },
 
@@ -303,6 +332,7 @@ export const useGameStore = create<GameStore>((set) => {
         setup: createInitialSetup(seed),
         setupError: null,
         state: createInitialGameState(seed),
+        ui: defaultUi(),
       }),
 
     log: (input) =>
@@ -315,5 +345,25 @@ export const useGameStore = create<GameStore>((set) => {
           ],
         },
       })),
+
+    selectUnit: (selectedUnitId) => set((s) => ({ ui: { ...s.ui, selectedUnitId } })),
+    selectModel: (selectedModelId) => set((s) => ({ ui: { ...s.ui, selectedModelId } })),
+    toggleGrid: () => set((s) => ({ ui: { ...s.ui, gridOn: !s.ui.gridOn } })),
+    toggleMeasure: () =>
+      set((s) => ({
+        ui: {
+          ...s.ui,
+          measureOn: !s.ui.measureOn,
+          rulerStart: null,
+          rulerEnd: null,
+        },
+      })),
+    setRuler: (rulerStart, rulerEnd) => set((s) => ({ ui: { ...s.ui, rulerStart, rulerEnd } })),
+    moveModel: (unitId, modelId, x, y) =>
+      set((s) => {
+        const next = applyModelMove(s.state, unitId, modelId, { x, y });
+        return { state: next };
+      }),
+    setPhase: (phase) => set((s) => ({ state: { ...s.state, phase } })),
   };
 });

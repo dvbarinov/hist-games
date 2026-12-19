@@ -105,18 +105,22 @@ export function instantiateCompany(
   return entries.map((entry, index) => {
     const profile = getProfile(entry.type);
     const id = `${idPrefix}-u${index + 1}`;
+    const models = Array.from({ length: profile.models }, (_, modelIndex) => ({
+      id: `${id}-m${modelIndex + 1}`,
+      x: 0,
+      y: 0,
+      baseRadius: profile.baseRadius,
+      ...(entry.type === 'RegimentalGun'
+        ? { kind: (modelIndex === 0 ? 'gun' : 'crew') as 'gun' | 'crew' }
+        : {}),
+    }));
     return {
       id,
       player,
       type: entry.type,
       label: entry.label,
       upgrades: [...entry.upgrades],
-      models: Array.from({ length: profile.models }, (_, modelIndex) => ({
-        id: `${id}-m${modelIndex + 1}`,
-        x: 0,
-        y: 0,
-        baseRadius: profile.baseRadius,
-      })),
+      models,
       wavering: false,
       closeOrder: false,
       firstSalvoUsed: false,

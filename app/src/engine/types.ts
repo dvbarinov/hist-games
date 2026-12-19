@@ -39,6 +39,7 @@ export type Model = {
   y: number;
   baseRadius: number;
   obstacleHalted?: boolean;
+  kind?: 'crew' | 'gun';
 };
 
 export type Unit = {

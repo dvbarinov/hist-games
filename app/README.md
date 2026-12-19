@@ -11,6 +11,8 @@ npm run dev
 npm run build
 ```
 
-M1 завершена: каркас Vite + React + TS + Vitest, каталог данных, типы,
+M2 завершена: каркас Vite + React + TS + Vitest, каталог данных, типы,
 детерминированный RNG, лог партии, Army builder, офицер, местность,
-развёртывание, Special Orders, privacy gate, RU/EN и 39 тестов.
+развёртывание, Special Orders, privacy gate, RU/EN, SVG-стол 48×36",
+токены с drag-and-drop, линейка, инспектор, PhaseStepper, проверка
+сцепления/зон и 45 тестов.

@@ -81,11 +81,14 @@ src/
     shoot.ts
     attack.ts
     morale.ts
-    movement.ts
+    geometry.ts            # расстояния, сцепление, зоны 1"/3", перемещение
     hazard.ts              # Lucky Blow, ранения офицера
     terrain.ts             # категории, LOS, cover
     missionA.ts            # условия конца и подсчёт
     rng.ts
+    log.ts
+    probabilities.ts
+    state.ts
     types.ts
   data/
     units.json             # 10 профилей юнитов
@@ -164,6 +167,7 @@ type Model = {
   y: number;            // дюймы от верхнего края стола
   baseRadius: number;   // 25/30/40/50/60 мм → дюймы
   obstacleHalted?: boolean; // упреждён, перейдёт в следующий Move
+  kind?: 'crew' | 'gun';    // для Regimental Gun: центр сцепления = gun
 };
 
 type Unit = {
@@ -569,4 +573,9 @@ scoreHonour(state): Record<Player, number>
   14 компаний из книги, ручной набор с валидацией 24 очков, офицер 2d6/3d6,
   местность, авто-развёртывание по §4.1, Special Orders, privacy gate, RU/EN.
   Зафиксировано: в миссии A зоны фиксированы North/South (§13.15).
-- **M2 — следующая.** SVG-стол, токены, линейка и перемещение.
+- **M2 — завершена.** `npm test`: 9 файлов / 45 тестов зелёные. `npm run build` проходит.
+  SVG-стол 48×36", зоны миссии A, сетка 1", токены с drag-and-drop,
+  линейка с кругами 1"/3", инспектор юнита, PhaseStepper.
+  Движок: `geometry.ts` проверяет сцепление 3" (центр пушки — gun-модель),
+  запрет <1" к союзникам и <3" к врагам, границы стола; невалидный ход откатывается.
+- **M3 — следующая.** Стрельба, атака, реакции, мораль, Wavering.

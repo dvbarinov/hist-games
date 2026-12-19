@@ -56,7 +56,9 @@ describe('company builder', () => {
     const units = instantiateCompany([pike, gun], 0, 'p0');
     expect(units[0].models).toHaveLength(12);
     expect(units[0].models[0].baseRadius).toBeCloseTo(0.98, 2);
-    expect(units[1].models).toHaveLength(6);
+    expect(units[1].models).toHaveLength(7);
+    expect(units[1].models[0].kind).toBe('gun');
+    expect(units[1].models[1].kind).toBe('crew');
     expect(units[1].fireArcDegrees).toBe(90);
     expect(units[0].wavering).toBe(false);
     expect(units[0].cumulativeCasualties).toBe(0);
