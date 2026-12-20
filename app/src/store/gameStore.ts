@@ -87,6 +87,72 @@ function defaultCompany(player: Player): CompanyDraft {
   };
 }
 
+type AttackFlowOptions = { terrain?: 'open' | 'rough' | 'cover' | 'roughCover' };
+
+/** Общий поток Attack: контакт → бой → мораль → флаг «уже атаковал». */
+function resolveAttackFlow(
+  state: GameState,
+  attackerId: string,
+  defenderId: string,
+  roll: Rng,
+  options: AttackFlowOptions,
+): { state: GameState; logs: ReturnType<typeof makeLogEntry>[]; blocked?: string } {
+  const contact = attackContactCheck(state, attackerId, defenderId);
+  if (!contact.ok) return { state, logs: [], blocked: contact.reason };
+
+  try {
+    const { state: afterAttack, result } = resolveAttack(state, attackerId, defenderId, roll, options);
+    let next = afterAttack;
+    const followUp = result.attackerFollowUp ? ' FOLLOW-UP required!' : '';
+    const logs: ReturnType<typeof makeLogEntry>[] = [
+      makeLogEntry({
+        turn: next.turn,
+        phase: next.phase,
+        kind: 'attack',
+        unitId: attackerId,
+        result: `Attack: A hits ${result.attackHits} (cas ${result.defenderCasualties}), D hits ${result.defenceHits} (cas ${result.attackerCasualties}), ${result.attackerWon ? 'attacker wins' : 'defender wins/tie'}.${followUp}`,
+      }),
+    ];
+
+    if (result.defenderCasualties > 0 && next.units.some((u) => u.id === defenderId && u.models.length > 0)) {
+      const outcome = moraleTest(next, defenderId, roll);
+      next = applyMoraleOutcome(next, defenderId, outcome);
+      logs.push(makeLogEntry({
+        turn: next.turn,
+        phase: next.phase,
+        kind: 'morale',
+        unitId: defenderId,
+        dice: outcome.dice,
+        total: outcome.score,
+        target: outcome.target,
+        result: `Morale(defender): ${outcome.outcome}`,
+      }));
+    }
+    if (result.attackerCasualties > 0 && next.units.some((u) => u.id === attackerId && u.models.length > 0)) {
+      const outcome = moraleTest(next, attackerId, roll);
+      next = applyMoraleOutcome(next, attackerId, outcome);
+      logs.push(makeLogEntry({
+        turn: next.turn,
+        phase: next.phase,
+        kind: 'morale',
+        unitId: attackerId,
+        dice: outcome.dice,
+        total: outcome.score,
+        target: outcome.target,
+        result: `Morale(attacker): ${outcome.outcome}`,
+      }));
+    }
+
+    next = {
+      ...next,
+      units: next.units.map((u) => (u.id === attackerId ? { ...u, attackResolvedThisPhase: true } : u)),
+    };
+    return { state: next, logs };
+  } catch (err) {
+    return { state, logs: [], blocked: err instanceof Error ? err.message : 'Attack failed' };
+  }
+}
+
 export function createInitialSetup(seed = 1): SetupDraft {
   return {
     seed,
@@ -508,38 +574,15 @@ export const useGameStore = create<GameStore>((set) => {
         const attackerId = s.ui.selectedUnitId;
         const defenderId = s.ui.selectedTargetId;
         if (!attackerId || !defenderId) return s;
-        try {
-          const cc = attackContactCheck(s.state, attackerId, defenderId);
-          if (!cc.ok) {
-            return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'attack', unitId: attackerId, result: `Attack blocked: ${cc.reason}` })] } };
-          }
-          const { state: afterAttack, result } = resolveAttack(s.state, attackerId, defenderId, rng, options ?? {});
-          let nextState = afterAttack;
-          const followUp = result.attackerFollowUp ? ' FOLLOW-UP required!' : '';
-          const logs = [
-            makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'attack', unitId: attackerId, result: `Attack: A hits ${result.attackHits} (cas ${result.defenderCasualties}), D hits ${result.defenceHits} (cas ${result.attackerCasualties}), ${result.attackerWon ? 'attacker wins' : 'defender wins/tie'}.${followUp}` }),
-          ];
-          if (result.defenderCasualties > 0) {
-            const defender = nextState.units.find((u) => u.id === defenderId);
-            if (defender && defender.models.length > 0) {
-              const outcome = moraleTest(nextState, defenderId, rng);
-              nextState = applyMoraleOutcome(nextState, defenderId, outcome);
-              logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'morale', unitId: defenderId, dice: outcome.dice, total: outcome.score, target: outcome.target, result: `Morale(defender): ${outcome.outcome}` }));
-            }
-          }
-          if (result.attackerCasualties > 0) {
-            const attacker = nextState.units.find((u) => u.id === attackerId);
-            if (attacker && attacker.models.length > 0) {
-              const outcome = moraleTest(nextState, attackerId, rng);
-              nextState = applyMoraleOutcome(nextState, attackerId, outcome);
-              logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'morale', unitId: attackerId, dice: outcome.dice, total: outcome.score, target: outcome.target, result: `Morale(attacker): ${outcome.outcome}` }));
-            }
-          }
-          return { state: { ...nextState, log: [...nextState.log, ...logs] } };
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : 'Attack failed';
-          return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'attack', unitId: attackerId, result: `Error: ${msg}` })] } };
+        const attacker = s.state.units.find((u) => u.id === attackerId);
+        if (attacker?.attackResolvedThisPhase) {
+          return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'attack', unitId: attackerId, result: 'Attack already resolved this phase' })] } };
         }
+        const flow = resolveAttackFlow(s.state, attackerId, defenderId, rng, options ?? {});
+        if (flow.blocked) {
+          return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'attack', unitId: attackerId, result: `Attack blocked: ${flow.blocked}` })] } };
+        }
+        return { state: { ...flow.state, log: [...flow.state.log, ...flow.logs] } };
       }),
 
     doRally: () =>
@@ -598,17 +641,26 @@ export const useGameStore = create<GameStore>((set) => {
           const moved = moveUnitToward(nextState, unitId, target.id, inches, { contactUnitId: target.id });
           nextState = moved;
           const contact = attackContactCheck(nextState, unitId, target.id);
-          logs.push(makeLogEntry({
-            turn: nextState.turn,
-            phase: nextState.phase,
-            kind: 'move',
-            unitId,
-            result: contact.ok
-              ? `Wild Charge: reached ${target.type} in contact — resolve Attack now`
-              : moved === nextState && !contact.ok
+          if (contact.ok) {
+            logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'move', unitId, result: `Wild Charge: reached ${target.type} in contact — resolving Attack` }));
+            const flow = resolveAttackFlow(nextState, unitId, target.id, rng, {});
+            if (flow.blocked) {
+              logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'attack', unitId, result: `Charge Attack blocked: ${flow.blocked}` }));
+            } else {
+              nextState = flow.state;
+              logs.push(...flow.logs);
+            }
+          } else {
+            logs.push(makeLogEntry({
+              turn: nextState.turn,
+              phase: nextState.phase,
+              kind: 'move',
+              unitId,
+              result: moved === nextState
                 ? 'Wild Charge: no legal charge path'
                 : `Wild Charge: advanced up to ${inches}" (${contact.reason})`,
-          }));
+            }));
+          }
         }
         return { state: { ...nextState, log: [...nextState.log, ...logs] }, ui: { ...s.ui, selectedTargetId: target.id } };
       }),
@@ -639,7 +691,18 @@ export const useGameStore = create<GameStore>((set) => {
           const inches = getProfile(unit.type).maxMovement;
           nextState = moveUnitToward(nextState, unitId, chosen.id, inches, { contactUnitId: chosen.id });
           const contact = attackContactCheck(nextState, unitId, chosen.id);
-          logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'move', unitId, result: contact.ok ? `Counter-charge: in contact with ${chosen.type} — resolve Attack now` : `Counter-charge: advanced but no contact (${contact.reason})` }));
+          if (contact.ok) {
+            logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'move', unitId, result: `Counter-charge: in contact with ${chosen.type} — resolving Attack` }));
+            const flow = resolveAttackFlow(nextState, unitId, chosen.id, rng, {});
+            if (flow.blocked) {
+              logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'attack', unitId, result: `Counter-charge Attack blocked: ${flow.blocked}` }));
+            } else {
+              nextState = flow.state;
+              logs.push(...flow.logs);
+            }
+          } else {
+            logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'move', unitId, result: `Counter-charge: advanced but no contact (${contact.reason})` }));
+          }
         }
         return { state: { ...nextState, log: [...nextState.log, ...logs] }, ui: { ...s.ui, selectedTargetId: chosen.id } };
       }),
@@ -718,6 +781,7 @@ export const useGameStore = create<GameStore>((set) => {
               rallyTestedThisPhase: false,
               wildChargeTestedThisPhase: false,
               wildChargeFailedThisPhase: false,
+              attackResolvedThisPhase: false,
             })),
             log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'event', result: `End turn. Active -> Player ${nextPlayer === 0 ? 'A' : 'B'}` })],
           },

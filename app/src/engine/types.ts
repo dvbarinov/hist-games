@@ -58,6 +58,8 @@ export type Unit = {
   wildChargeTestedThisPhase: boolean;
   /** Провал Wild Charge: позже в фазе разрешён только Move (§rules: fail ≠ end phase). */
   wildChargeFailedThisPhase?: boolean;
+  /** Один Attack на фазу/активацию; ставится и при авто-атаке после рывка. */
+  attackResolvedThisPhase?: boolean;
   cumulativeCasualties: number;
   pendingEvadeCasualties?: number;
   fireArcDegrees?: number;
