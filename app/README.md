@@ -11,8 +11,8 @@ npm run dev
 npm run build
 ```
 
-M3 (базовый боевой цикл) завершена: M0–M2 + движок dice/combat/morale/
-activation/shoot/attack, панель боя (тесты активации, стрельба, атака,
-rally, end turn), авто-мораль при потерях, Shift+click для выбора цели,
-64 теста. React/Vitest warnings в консоли тестов исходят из существующего
-setup.test и не ломают результат.
+M3 (базовый боевой цикл + реакции) завершена: M0–M2 + движок dice/combat/
+morale/activation/shoot/attack/reactions, панель боя (активации, стрельба,
+атака, rally, Wild Charge/Counter-charge/Evade, end turn), авто-мораль при
+потерях, Shift+click для цели, 67 тестов. React/Vitest warnings в консоли
+тестов исходят из существующего setup.test и не ломают результат.

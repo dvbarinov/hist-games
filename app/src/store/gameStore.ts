@@ -5,6 +5,8 @@ import {
   applyMoraleOutcome,
   applyRally,
   autoDeployUnits,
+  canCounterCharge,
+  canEvade,
   createInitialGameState,
   createOfficer,
   entriesFromTemplate,
@@ -19,6 +21,8 @@ import {
   rollOfficerDraft,
   sampleCompanies,
   validateCompany,
+  wildChargeRequired,
+  wildChargeTest,
 } from '../engine';
 import type {
   CompanyDraft,
@@ -129,6 +133,9 @@ export type GameStore = {
   doShoot: (options?: { longRange?: boolean; targetInCover?: boolean }) => void;
   doAttack: (options?: { terrain?: 'open' | 'rough' | 'cover' | 'roughCover' }) => void;
   doRally: () => void;
+  doWildCharge: () => void;
+  doCounterCharge: () => void;
+  doEvade: () => void;
   endActivation: () => void;
   endTurn: () => void;
 };
@@ -452,8 +459,9 @@ export const useGameStore = create<GameStore>((set) => {
         try {
           const { state: afterAttack, result } = resolveAttack(s.state, attackerId, defenderId, rng, options ?? {});
           let nextState = afterAttack;
+          const followUp = result.attackerFollowUp ? ' FOLLOW-UP required!' : '';
           const logs = [
-            makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'attack', unitId: attackerId, result: `Attack: A hits ${result.attackHits} (cas ${result.defenderCasualties}), D hits ${result.defenceHits} (cas ${result.attackerCasualties}), ${result.attackerWon ? 'attacker wins' : 'defender wins/tie'}` }),
+            makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'attack', unitId: attackerId, result: `Attack: A hits ${result.attackHits} (cas ${result.defenderCasualties}), D hits ${result.defenceHits} (cas ${result.attackerCasualties}), ${result.attackerWon ? 'attacker wins' : 'defender wins/tie'}.${followUp}` }),
           ];
           if (result.defenderCasualties > 0) {
             const defender = nextState.units.find((u) => u.id === defenderId);
@@ -490,6 +498,53 @@ export const useGameStore = create<GameStore>((set) => {
             log: [...nextState.log, makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'rally', unitId, dice: result.dice, total: result.score, target: result.target, result: `Rally: ${result.success ? 'SUCCESS' : 'FAIL'} (${result.score} vs ${result.target}+)` })],
           },
         };
+      }),
+
+    doWildCharge: () =>
+      set((s) => {
+        const unitId = s.ui.selectedUnitId;
+        if (!unitId) return s;
+        const check = wildChargeRequired(s.state, unitId);
+        if (!check.required) {
+          return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: `Wild Charge: not required (${check.reason})` })] } };
+        }
+        if (check.auto) {
+          return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: `Wild Charge: AUTO (${check.reason}) - must charge nearest enemy` })] } };
+        }
+        const result = wildChargeTest(s.state, unitId, rng);
+        const msg = `Wild Charge test: ${result.success ? 'PASS - must charge' : 'FAIL - holds'} (${result.dice.join('+')}=${result.total} vs ${result.target}+)`;
+        const finalState = result.success
+          ? { ...s.state, units: s.state.units.map((u) => u.id === unitId ? { ...u, wildChargeTestedThisPhase: true } : u) }
+          : { ...markActivated(s.state, unitId), units: markActivated(s.state, unitId).units.map((u) => u.id === unitId ? { ...u, wildChargeTestedThisPhase: true } : u) };
+        return { state: { ...finalState, log: [...finalState.log, makeLogEntry({ turn: finalState.turn, phase: finalState.phase, kind: 'activation', unitId, dice: result.dice, total: result.total, target: result.target, result: msg })] } };
+      }),
+
+    doCounterCharge: () =>
+      set((s) => {
+        const unitId = s.ui.selectedUnitId;
+        if (!unitId) return s;
+        const unit = s.state.units.find((u) => u.id === unitId);
+        if (!unit) return s;
+        if (!canCounterCharge(unit)) {
+          return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: 'Counter-charge: unit cannot counter-charge' })] } };
+        }
+        const result = wildChargeTest(s.state, unitId, rng);
+        const msg = `Counter-charge: ${result.success ? 'PASS - counter-charges into contact' : 'FAIL - stands'} (${result.dice.join('+')}=${result.total} vs ${result.target}+)`;
+        const finalState = { ...s.state, units: s.state.units.map((u) => u.id === unitId ? { ...u, wildChargeTestedThisPhase: true } : u) };
+        return { state: { ...finalState, log: [...finalState.log, makeLogEntry({ turn: finalState.turn, phase: finalState.phase, kind: 'activation', unitId, dice: result.dice, total: result.total, target: result.target, result: msg })] } };
+      }),
+
+    doEvade: () =>
+      set((s) => {
+        const unitId = s.ui.selectedUnitId;
+        if (!unitId) return s;
+        const unit = s.state.units.find((u) => u.id === unitId);
+        if (!unit) return s;
+        if (!canEvade(unit)) {
+          return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'move', unitId, result: 'Evade: unit cannot evade' })] } };
+        }
+        const nextState = markActivated(s.state, unitId);
+        return { state: { ...nextState, log: [...nextState.log, makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'move', unitId, result: 'Evade declared: move unit away manually (half/full move as allowed), then attacker may redirect if eligible' })] } };
       }),
 
     endActivation: () =>

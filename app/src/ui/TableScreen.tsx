@@ -36,6 +36,9 @@ export default function TableScreen() {
   const doShoot = useGameStore((s) => s.doShoot);
   const doAttack = useGameStore((s) => s.doAttack);
   const doRally = useGameStore((s) => s.doRally);
+  const doWildCharge = useGameStore((s) => s.doWildCharge);
+  const doCounterCharge = useGameStore((s) => s.doCounterCharge);
+  const doEvade = useGameStore((s) => s.doEvade);
   const endActivation = useGameStore((s) => s.endActivation);
   const endTurn = useGameStore((s) => s.endTurn);
 
@@ -229,7 +232,13 @@ export default function TableScreen() {
               <button type="button" onClick={doRally}>Rally</button>
               <button type="button" onClick={endActivation}>End activation</button>
             </div>
-            <p className="muted small">Tip: Shift+click a model to set target. Shoot/Attack auto-roll morale on casualties.</p>
+
+            <div className="button-row wrap">
+              <button type="button" onClick={doWildCharge}>Wild Charge</button>
+              <button type="button" onClick={doCounterCharge}>Counter-charge</button>
+              <button type="button" onClick={doEvade}>Evade</button>
+            </div>
+            <p className="muted small">Tip: Shift+click a model to set target. Shoot/Attack auto-roll morale on casualties. Wild Charge checks 3"/12"; Evade marks activation (move manually).</p>
           </section>
 
           <section className="card">

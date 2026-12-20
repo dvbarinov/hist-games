@@ -3,6 +3,7 @@ import { casualtiesFromHits, removeCasualties, unitById } from './combat';
 import { countHits, rollD6 } from './dice';
 import type { GameState } from './types';
 import type { Rng } from './rng';
+import { mustFollowUp } from './reactions';
 
 export type AttackResult = {
   attackHits: number;
@@ -11,6 +12,7 @@ export type AttackResult = {
   defenderCasualties: number;
   attackerWon: boolean;
   defenderRouted: boolean;
+  attackerFollowUp: boolean;
 };
 
 export type AttackOptions = {
@@ -77,6 +79,7 @@ export function resolveAttack(
     ),
   };
 
+  const attackerSurvives = (next.units.find((u) => u.id === attackerId)?.models.length ?? 0) > 0;
   const result: AttackResult = {
     attackHits,
     defenceHits,
@@ -84,6 +87,7 @@ export function resolveAttack(
     defenderCasualties: attackerCasualtiesDealt,
     attackerWon,
     defenderRouted: (next.units.find((u) => u.id === defenderId)?.models.length ?? 0) === 0,
+    attackerFollowUp: attackerWon && attackerSurvives && mustFollowUp(attacker),
   };
 
   return { state: next, result };

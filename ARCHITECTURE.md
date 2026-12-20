@@ -580,12 +580,12 @@ scoreHonour(state): Record<Player, number>
   линейка с кругами 1"/3", инспектор юнита, PhaseStepper.
   Движок: `geometry.ts` проверяет сцепление 3" (центр пушки — gun-модель),
   запрет <1" к союзникам и <3" к врагам, границы стола; невалидный ход откатывается.
-- **M3 — базовый боевой цикл завершён.** `npm test`: 14 файлов / 64 теста зелёные. `npm run build` проходит.
-  Движок: `dice.ts`, `combat.ts`, `morale.ts`, `activation.ts`, `shoot.ts`, `attack.ts`.
+- **M3 — базовый боевой цикл завершён.** `npm test`: 15 файлов / 67 тестов зелёные. `npm run build` проходит.
+  Движок: `dice.ts`, `combat.ts`, `morale.ts`, `activation.ts`, `shoot.ts`, `attack.ts`, `reactions.ts`.
   Стрельба (d6 на модель, shootValue, дальность/укрытие, First Salvo, stamina/cover),
   атака (attack/defence d6, rough terrain = 5+/Stamina 2, ничья -> защитник),
   мораль (2d6 - потери - штраф за пол-роты + бонус офицера; fail = Wavering/retreat, 0- = rout, повторный fail wavering = -1 модель),
   rally (успех снимает Wavering, провал -1 модель), активации Move/Shoot/Attack (2d6).
-  UI: панель боя (target, тест активации, Shoot/Attack/Rally/End turn), авто-мораль при потерях, Shift+click для цели.
-  Ограничения M3 (вынести в M4): авто-реакции/контратака/evade, автоследование и отступление,
-  Lucky Blow/раны офицера, LOS/укрытие геометрически, Wild Charge принудительно.
+  Реакции (базово): Wild Charge проверка 3"/12" + тест 7+, Counter-charge (для юнитов с правилом), Evade (для юнитов с правилом), флаг обязательного Follow-up для Gallopers/Clansmen/Wild Charge.
+  UI: панель боя (target, тест активации, Shoot/Attack/Rally/End turn, Wild Charge/Counter-charge/Evade), авто-мораль при потерях, Shift+click для цели.
+  Ограничения (вынести в M4): автоперемещение при отступлении/follow-up/evade, геометрическая проверка LOS/дистанции до Shoot/Attack, Lucky Blow/раны офицера, принудительный выбор цели Wild Charge.
