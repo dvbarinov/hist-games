@@ -588,4 +588,7 @@ scoreHonour(state): Record<Player, number>
   rally (успех снимает Wavering, провал -1 модель), активации Move/Shoot/Attack (2d6).
   Реакции (базово): Wild Charge проверка 3"/12" + тест 7+, Counter-charge (для юнитов с правилом), Evade (для юнитов с правилом), флаг обязательного Follow-up для Gallopers/Clansmen/Wild Charge.
   UI: панель боя (target, тест активации, Shoot/Attack/Rally/End turn, Wild Charge/Counter-charge/Evade), авто-мораль при потерях, Shift+click для цели.
-  Ограничения (вынести в M4): автоперемещение при отступлении/follow-up/evade, геометрическая проверка LOS/дистанции до Shoot/Attack, Lucky Blow/раны офицера, принудительный выбор цели Wild Charge.
+- **M4 — базовая кампания/итог завершена.** `npm test`: 17 файлов / 73 теста зелёные. `npm run build` проходит.
+  Движок: `hazard.ts` (Lucky Blow, рана офицера d6), `missionA.ts` (проверка конца по порогу/броску, подсчёт очков по уничтоженным очкам роты, honour по missionA.json).
+  Store/UI: `Check end`, `End battle` -> экран результата, накопление honour в кампании, `Next battle` (2+ боя, офицер сохраняет статус ранен/жив/мертв), история кампании.
+  Ограничения: автоперемещение при отступлении/follow-up/evade/charge вручную (drag), LOS/дистанция до Shoot/Attack не enforced геометрически, Lucky Blow не привязан к double-6 UI-кнопкой, таблица ран офицера упрощена (d6).

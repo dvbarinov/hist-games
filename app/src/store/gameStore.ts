@@ -7,23 +7,29 @@ import {
   autoDeployUnits,
   canCounterCharge,
   canEvade,
+  checkMissionAEnd,
   createInitialGameState,
   createOfficer,
   entriesFromTemplate,
   instantiateCompany,
   makeLogEntry,
   markActivated,
+  missionAResult,
   moraleTest,
+  officerUnitDestroyed,
   orderedActivation,
   rallyTest,
   resolveAttack,
   resolveShoot,
   rollOfficerDraft,
+  rollOfficerWound,
   sampleCompanies,
   validateCompany,
   wildChargeRequired,
   wildChargeTest,
+  applyOfficerWound,
 } from '../engine';
+import type { MissionResult } from '../engine/missionA';
 import type {
   CompanyDraft,
   GameState,
@@ -85,6 +91,12 @@ export function createInitialSetup(seed = 1): SetupDraft {
   };
 }
 
+export type CampaignState = {
+  battle: number;
+  totalHonour: Record<Player, number>;
+  history: MissionResult[];
+};
+
 export type GameStore = {
   screen: Screen;
   lang: Lang;
@@ -92,6 +104,7 @@ export type GameStore = {
   setupError: string | null;
   state: GameState;
   ui: TableUi;
+  campaign: CampaignState;
 
   setLang: (lang: Lang) => void;
   setSeed: (seed: number) => void;
@@ -138,6 +151,9 @@ export type GameStore = {
   doEvade: () => void;
   endActivation: () => void;
   endTurn: () => void;
+  checkEnd: () => void;
+  endBattle: () => void;
+  nextBattle: () => void;
 };
 
 export const useGameStore = create<GameStore>((set) => {
@@ -159,6 +175,7 @@ export const useGameStore = create<GameStore>((set) => {
     setupError: null,
     state: createInitialGameState(1),
     ui: defaultUi(),
+    campaign: { battle: 1, totalHonour: { 0: 0, 1: 0 }, history: [] },
 
     setLang: (lang) => set({ lang }),
     setSeed: (seed) => set((s) => ({ setup: { ...s.setup, seed }, setupError: null })),
@@ -348,7 +365,7 @@ export const useGameStore = create<GameStore>((set) => {
         ],
       };
 
-      set({ state, screen: 'table', setupError: null, ui: defaultUi() });
+      set({ state, screen: 'table', setupError: null, ui: defaultUi(), campaign: { battle: 1, totalHonour: { 0: 0, 1: 0 }, history: [] } });
       return true;
     },
 
@@ -362,6 +379,7 @@ export const useGameStore = create<GameStore>((set) => {
         setupError: null,
         state: createInitialGameState(seed),
         ui: defaultUi(),
+        campaign: { battle: 1, totalHonour: { 0: 0, 1: 0 }, history: [] },
       });
     },
 
@@ -572,6 +590,102 @@ export const useGameStore = create<GameStore>((set) => {
             })),
             log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'event', result: `End turn. Active -> Player ${nextPlayer === 0 ? 'A' : 'B'}` })],
           },
+        };
+      }),
+
+    checkEnd: () =>
+      set((s) => {
+        const end = checkMissionAEnd(s.state, rng);
+        const logEntry = makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'event', result: `End check: ${end.reason}` });
+        return {
+          state: {
+            ...s.state,
+            ended: end.ended,
+            flags: { ...s.state.flags, finalTurn: end.finalTurn },
+            log: [...s.state.log, logEntry],
+          },
+        };
+      }),
+
+    endBattle: () =>
+      set((s) => {
+        const result = missionAResult(s.state);
+        let nextState = { ...s.state, ended: true };
+
+        // Officer wound check if officer unit destroyed
+        const logs = [makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'event', result: `Battle ended: ${result.reason} (A ${result.scoreA} / B ${result.scoreB})` })];
+        for (const player of [0, 1] as Player[]) {
+          if (officerUnitDestroyed(nextState, player)) {
+            const wound = rollOfficerWound(rng);
+            nextState = applyOfficerWound(nextState, player, wound);
+            logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'event', unitId: nextState.officers[player].unitId, result: `Officer ${player === 0 ? 'A' : 'B'}: ${wound.effect} (d6=${wound.roll})` }));
+          }
+        }
+
+        nextState = {
+          ...nextState,
+          honour: {
+            0: nextState.honour[0] + result.honourA,
+            1: nextState.honour[1] + result.honourB,
+          },
+          log: [...nextState.log, ...logs, makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'honour', result: `Honour this battle: A +${result.honourA}, B +${result.honourB}` })],
+        };
+
+        return {
+          state: nextState,
+          campaign: {
+            battle: s.campaign.battle,
+            totalHonour: {
+              0: s.campaign.totalHonour[0] + result.honourA,
+              1: s.campaign.totalHonour[1] + result.honourB,
+            },
+            history: [...s.campaign.history, result],
+          },
+          screen: 'end',
+        };
+      }),
+
+    nextBattle: () =>
+      set((s) => {
+        // restart battle with same setup but keep campaign totals
+        const setup = s.setup;
+        rng = new Rng(setup.seed + s.campaign.battle);
+        const units = ([0, 1] as Player[]).flatMap((player) => {
+          const entries = setup.companies[player].entries;
+          const instantiated = instantiateCompany(entries, player, `p${player}`);
+          const positions = setup.deployment[player];
+          return instantiated.map((unit, index) => {
+            const saved = positions[index];
+            if (!saved) return unit;
+            return { ...unit, models: unit.models.map((model, modelIndex) => ({ ...model, ...(saved[modelIndex] ?? {}) })) };
+          });
+        });
+        const officers = {} as Record<Player, any>;
+        for (const player of [0, 1] as Player[]) {
+          const firstUnit = units.find((unit) => unit.player === player);
+          const prev = s.state.officers[player];
+          const created = createOfficer(player, setup.companies[player].officer, firstUnit?.id ?? '');
+          officers[player] = { ...created, alive: prev.alive, wavering: prev.wavering, honour: prev.honour };
+        }
+        const base = createInitialGameState(setup.seed + s.campaign.battle);
+        const state: GameState = {
+          ...base,
+          scenarioFlags: { post1678: setup.post1678 },
+          activePlayer: setup.attacker,
+          units,
+          officers,
+          terrain: setup.terrain,
+          specialOrders: {
+            0: setup.specialOrders[0].map((order) => ({ ...order })),
+            1: setup.specialOrders[1].map((order) => ({ ...order })),
+          },
+          log: [makeLogEntry({ turn: 1, phase: 'challenge', kind: 'event', result: `Campaign battle ${s.campaign.battle + 1} started` })],
+        };
+        return {
+          state,
+          screen: 'table',
+          ui: defaultUi(),
+          campaign: { ...s.campaign, battle: s.campaign.battle + 1 },
         };
       }),
   };

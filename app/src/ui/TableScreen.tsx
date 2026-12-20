@@ -41,6 +41,9 @@ export default function TableScreen() {
   const doEvade = useGameStore((s) => s.doEvade);
   const endActivation = useGameStore((s) => s.endActivation);
   const endTurn = useGameStore((s) => s.endTurn);
+  const checkEnd = useGameStore((s) => s.checkEnd);
+  const endBattle = useGameStore((s) => s.endBattle);
+  const campaign = useGameStore((s) => s.campaign);
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [drag, setDrag] = useState<DragState>(null);
@@ -100,12 +103,14 @@ export default function TableScreen() {
       <header className="table-header">
         <div>
           <h1>The Pikeman's Lament - Mission A: Ga Pa!</h1>
-          <p className="muted">Turn {state.turn} · active player {state.activePlayer === 0 ? 'A' : 'B'}</p>
+          <p className="muted">Turn {state.turn} · active player {state.activePlayer === 0 ? 'A' : 'B'} · Battle {campaign.battle} · Honour A:{campaign.totalHonour[0]} B:{campaign.totalHonour[1]}</p>
         </div>
         <div className="table-tools">
           <button type="button" className={ui.gridOn ? 'active' : ''} onClick={toggleGrid}>Grid 1"</button>
           <button type="button" className={ui.measureOn ? 'active' : ''} onClick={toggleMeasure}>Ruler</button>
           <button type="button" onClick={endTurn}>End turn</button>
+          <button type="button" onClick={checkEnd}>Check end</button>
+          <button type="button" onClick={endBattle}>End battle</button>
           <button type="button" onClick={backToSetup}>Setup</button>
         </div>
       </header>

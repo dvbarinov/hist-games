@@ -11,6 +11,7 @@ export * from './activation';
 export * from './shoot';
 export * from './attack';
 export * from './reactions';
+export * from './hazard';
 export * from './log';
 export * from './probabilities';
 export * from './state';
