@@ -101,3 +101,104 @@ export function replaceUnitModels(state: GameState, unitId: string, models: Mode
     units: state.units.map((unit) => (unit.id === unitId ? { ...unit, models } : unit)),
   };
 }
+
+export function centroid(unit: Unit): Point {
+  const n = Math.max(1, unit.models.length);
+  return {
+    x: unit.models.reduce((sum, m) => sum + m.x, 0) / n,
+    y: unit.models.reduce((sum, m) => sum + m.y, 0) / n,
+  };
+}
+
+function translateUnit(unit: Unit, dx: number, dy: number): Model[] {
+  return unit.models.map((m) => clampToTable({ ...m, x: m.x + dx, y: m.y + dy }));
+}
+
+export function moveUnitAwayFrom(state: GameState, movingUnitId: string, fromUnitId: string, inches: number): GameState {
+  const moving = state.units.find((u) => u.id === movingUnitId);
+  const from = state.units.find((u) => u.id === fromUnitId);
+  if (!moving || !from || moving.models.length === 0 || from.models.length === 0) return state;
+  const mc = centroid(moving);
+  const fc = centroid(from);
+  let dx = mc.x - fc.x;
+  let dy = mc.y - fc.y;
+  const len = Math.hypot(dx, dy) || 1;
+  dx = (dx / len) * inches;
+  dy = (dy / len) * inches;
+  const moved = translateUnit(moving, dx, dy);
+  return replaceUnitModels(state, movingUnitId, moved);
+}
+
+export function moveUnitToward(state: GameState, movingUnitId: string, toUnitId: string, inches: number): GameState {
+  const moving = state.units.find((u) => u.id === movingUnitId);
+  const to = state.units.find((u) => u.id === toUnitId);
+  if (!moving || !to || moving.models.length === 0 || to.models.length === 0) return state;
+  const mc = centroid(moving);
+  const tc = centroid(to);
+  let dx = tc.x - mc.x;
+  let dy = tc.y - mc.y;
+  const len = Math.hypot(dx, dy);
+  if (len === 0) return state;
+  // stop at contact (1" gap) rather than overlapping
+  const travel = Math.max(0, Math.min(inches, len - 2));
+  if (travel === 0) return state;
+  dx = (dx / len) * travel;
+  dy = (dy / len) * travel;
+  const moved = translateUnit(moving, dx, dy);
+  return replaceUnitModels(state, movingUnitId, moved);
+}
+
+
+export function segmentIntersectsCircle(a: Point, b: Point, c: Point, r: number): boolean {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return distance(a, c) <= r;
+  const t = Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.y - a.y) * dy) / len2));
+  const px = a.x + t * dx;
+  const py = a.y + t * dy;
+  return Math.hypot(px - c.x, py - c.y) <= r;
+}
+
+export function segmentIntersectsRect(a: Point, b: Point, rect: { x: number; y: number; width: number; height: number }): boolean {
+  // Liang-Barsky
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const checks: Array<[number, number]> = [[-dx, a.x - rect.x], [dx, rect.x + rect.width - a.x], [-dy, a.y - rect.y], [dy, rect.y + rect.height - a.y]];
+  for (const [p, q] of checks) {
+    if (p === 0) {
+      if (q < 0) return false;
+    } else {
+      const t = q / p;
+      if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+      else { if (t < t0) return false; if (t < t1) t1 = t; }
+    }
+  }
+  return t0 <= t1;
+}
+
+export function terrainBlocksLOS(state: GameState, a: Point, b: Point): boolean {
+  for (const piece of state.terrain) {
+    if (!piece.categories.includes('obscuring') && !piece.categories.includes('impassable')) continue;
+    const shape = piece.shape;
+    if (shape.kind === 'circle') {
+      if (segmentIntersectsCircle(a, b, { x: shape.x, y: shape.y }, shape.radius)) return true;
+    } else if (shape.kind === 'rect') {
+      if (segmentIntersectsRect(a, b, shape)) return true;
+    }
+    // poly ignored for MVP
+  }
+  return false;
+}
+
+export function hasLineOfSight(state: GameState, shooter: Unit, target: Unit): boolean {
+  // any shooter model to any target model with no blocking terrain
+  for (const sm of shooter.models) {
+    for (const tm of target.models) {
+      if (!terrainBlocksLOS(state, sm, tm)) return true;
+    }
+  }
+  return shooter.models.length === 0 || target.models.length === 0 ? false : false;
+}

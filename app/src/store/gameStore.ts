@@ -1,29 +1,36 @@
 import { create } from 'zustand';
 import {
   Rng,
+  applyActivationDouble,
   applyModelMove,
   applyMoraleOutcome,
   applyRally,
   autoDeployUnits,
+  applyLuckyBlow,
   canCounterCharge,
   canEvade,
   checkMissionAEnd,
   createInitialGameState,
   createOfficer,
   entriesFromTemplate,
+  getProfile,
   instantiateCompany,
   makeLogEntry,
   markActivated,
   missionAResult,
   moraleTest,
+  moveUnitAwayFrom,
+  moveUnitToward,
   officerUnitDestroyed,
   orderedActivation,
   rallyTest,
   resolveAttack,
+  attackContactCheck,
   resolveShoot,
   rollOfficerDraft,
   rollOfficerWound,
   sampleCompanies,
+  shootRangeCheck,
   validateCompany,
   wildChargeRequired,
   wildChargeTest,
@@ -149,6 +156,10 @@ export type GameStore = {
   doWildCharge: () => void;
   doCounterCharge: () => void;
   doEvade: () => void;
+  doLuckyBlow: () => void;
+  autoRetreat: () => void;
+  autoFollowUp: () => void;
+  autoEvadeMove: () => void;
   endActivation: () => void;
   endTurn: () => void;
   checkEnd: () => void;
@@ -434,14 +445,16 @@ export const useGameStore = create<GameStore>((set) => {
           ? `${kind}: auto success`
           : `${kind}: ${result.success ? 'PASS' : 'FAIL'} (${result.dice.join('+')}${result.total !== result.dice[0] + result.dice[1] ? '' : ''}=${result.total} vs ${result.target}+)${result.doubles ? ` DOUBLE ${result.doubles}` : ''}`;
         let nextState = result.success ? s.state : markActivated(s.state, unitId);
-        // mark activated on shoot/attack attempt to keep flow simple
-        if (result.success && (kind === 'shoot' || kind === 'attack')) {
-          // actual resolution will mark activated
+        const logs = [makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'activation', unitId, dice: result.dice, total: result.total, target: result.target, result: msg })];
+        if (result.doubles) {
+          const dbl = applyActivationDouble(nextState, unitId, result.doubles);
+          nextState = dbl.state;
+          logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'event', unitId, result: dbl.message }));
         }
         return {
           state: {
             ...nextState,
-            log: [...nextState.log, makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'activation', unitId, dice: result.dice, total: result.total, target: result.target, result: msg })],
+            log: [...nextState.log, ...logs],
           },
         };
       }),
@@ -452,6 +465,10 @@ export const useGameStore = create<GameStore>((set) => {
         const targetId = s.ui.selectedTargetId;
         if (!shooterId || !targetId) return s;
         try {
+          const rc = shootRangeCheck(s.state, shooterId, targetId);
+          if (!rc.ok) {
+            return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'shoot', unitId: shooterId, result: `Shoot blocked: ${rc.reason}` })] } };
+          }
           const { state: afterShoot, result } = resolveShoot(s.state, shooterId, targetId, rng, options ?? {});
           let nextState = afterShoot;
           const logs = [
@@ -475,6 +492,10 @@ export const useGameStore = create<GameStore>((set) => {
         const defenderId = s.ui.selectedTargetId;
         if (!attackerId || !defenderId) return s;
         try {
+          const cc = attackContactCheck(s.state, attackerId, defenderId);
+          if (!cc.ok) {
+            return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'attack', unitId: attackerId, result: `Attack blocked: ${cc.reason}` })] } };
+          }
           const { state: afterAttack, result } = resolveAttack(s.state, attackerId, defenderId, rng, options ?? {});
           let nextState = afterAttack;
           const followUp = result.attackerFollowUp ? ' FOLLOW-UP required!' : '';
@@ -563,6 +584,44 @@ export const useGameStore = create<GameStore>((set) => {
         }
         const nextState = markActivated(s.state, unitId);
         return { state: { ...nextState, log: [...nextState.log, makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'move', unitId, result: 'Evade declared: move unit away manually (half/full move as allowed), then attacker may redirect if eligible' })] } };
+      }),
+
+    doLuckyBlow: () =>
+      set((s) => {
+        const targetId = s.ui.selectedTargetId;
+        if (!targetId) return s;
+        const nextState = applyLuckyBlow(s.state, targetId);
+        return { state: { ...nextState, log: [...nextState.log, makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'event', unitId: targetId, result: 'Lucky Blow: 1 model removed from target' })] } };
+      }),
+
+    autoRetreat: () =>
+      set((s) => {
+        const unitId = s.ui.selectedUnitId;
+        const fromId = s.ui.selectedTargetId;
+        if (!unitId || !fromId) return s;
+        const next = moveUnitAwayFrom(s.state, unitId, fromId, 3);
+        return { state: { ...next, log: [...next.log, makeLogEntry({ turn: next.turn, phase: next.phase, kind: 'move', unitId, result: 'Auto retreat 3" away from target' })] } };
+      }),
+
+    autoFollowUp: () =>
+      set((s) => {
+        const unitId = s.ui.selectedUnitId;
+        const toId = s.ui.selectedTargetId;
+        if (!unitId || !toId) return s;
+        const next = moveUnitToward(s.state, unitId, toId, 3);
+        return { state: { ...next, log: [...next.log, makeLogEntry({ turn: next.turn, phase: next.phase, kind: 'move', unitId, result: 'Auto follow-up up to 3" toward target' })] } };
+      }),
+
+    autoEvadeMove: () =>
+      set((s) => {
+        const unitId = s.ui.selectedUnitId;
+        const fromId = s.ui.selectedTargetId;
+        if (!unitId || !fromId) return s;
+        const unit = s.state.units.find((u) => u.id === unitId);
+        if (!unit) return s;
+        const inches = Math.max(1, Math.floor(getProfile(unit.type).maxMovement / 2));
+        const next = moveUnitAwayFrom(s.state, unitId, fromId, inches);
+        return { state: { ...next, log: [...next.log, makeLogEntry({ turn: next.turn, phase: next.phase, kind: 'move', unitId, result: `Auto evade ${inches}\" away from target` })] } };
       }),
 
     endActivation: () =>

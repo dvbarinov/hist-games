@@ -92,3 +92,17 @@ export function resolveAttack(
 
   return { state: next, result };
 }
+
+export function attackContactCheck(state: GameState, attackerId: string, defenderId: string): { ok: boolean; reason: string; distance: number } {
+  const attacker = unitById(state, attackerId);
+  const defender = unitById(state, defenderId);
+  let min = Infinity;
+  for (const am of attacker.models) {
+    for (const dm of defender.models) {
+      min = Math.min(min, Math.hypot(am.x - dm.x, am.y - dm.y) - am.baseRadius - dm.baseRadius);
+    }
+  }
+  const distance = Number.isFinite(min) ? min : Infinity;
+  if (distance > 1) return { ok: false, reason: 'Target not in contact (' + distance.toFixed(1) + '" edge gap, need contact)', distance };
+  return { ok: true, reason: 'In contact', distance };
+}

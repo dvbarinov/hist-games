@@ -1,6 +1,7 @@
 import { getProfile } from './company';
 import { casualtiesFromHits, removeCasualties, unitById } from './combat';
 import { countHits, rollD6 } from './dice';
+import { edgeDistance, hasLineOfSight } from './geometry';
 import type { GameState } from './types';
 import type { Rng } from './rng';
 
@@ -81,4 +82,21 @@ export function resolveShoot(
 export function canShoot(unitType: string): boolean {
   const profile = getProfile(unitType as any);
   return profile.shoot !== null && profile.shootValue !== null;
+}
+
+export function shootRangeCheck(state: GameState, shooterId: string, targetId: string): { ok: boolean; reason: string; distance: number } {
+  const shooter = unitById(state, shooterId);
+  const target = unitById(state, targetId);
+  const profile = getProfile(shooter.type);
+  const range = profile.range ?? 0;
+  let min = Infinity;
+  for (const sm of shooter.models) {
+    for (const tm of target.models) {
+      min = Math.min(min, edgeDistance(sm, tm));
+    }
+  }
+  const distance = Number.isFinite(min) ? min : Infinity;
+  if (distance > range) return { ok: false, reason: 'Target out of range (' + distance.toFixed(1) + '" > ' + range + '")', distance };
+  if (!hasLineOfSight(state, shooter, target)) return { ok: false, reason: 'No line of sight (blocked by terrain)', distance };
+  return { ok: true, reason: 'In range', distance };
 }

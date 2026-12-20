@@ -1,0 +1,17 @@
+﻿import doubleTable from '../data/doubleTable.json';
+
+export type DoubleResolution = { state: GameState; message: string };
+
+export function applyActivationDouble(state: GameState, unitId: string, doubles: 1 | 6): DoubleResolution {
+  const row = (doubleTable as any[]).find((r) => r.roll === (doubles === 1 ? 1 : 1)); // placeholder
+  void row;
+  // We resolve by effect table position-less? No, table rows are roll 1-6; but the double is "double 1s" or "double 6s" on activation.
+  // In PL, double 1 => Wild Charge (closest enemy) / bad effect; double 6 => Lucky Blow.
+  // Our JSON encodes per-roll outcomes which doesn't map directly. Use simple PL core effects:
+  if (doubles === 1) {
+    // Double 1 on activation: unit makes a Wild Charge toward nearest enemy (if any) else no effect.
+    return { state, message: 'DOUBLE 1: Wild Charge! Unit must charge nearest visible enemy (if none, no effect).' };
+  }
+  // Double 6: Lucky Blow - target loses 1 model.
+  return { state, message: 'DOUBLE 6: Lucky Blow! Choose an enemy unit and remove 1 model (use combat action manually if needed).' };
+}

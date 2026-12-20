@@ -39,6 +39,10 @@ export default function TableScreen() {
   const doWildCharge = useGameStore((s) => s.doWildCharge);
   const doCounterCharge = useGameStore((s) => s.doCounterCharge);
   const doEvade = useGameStore((s) => s.doEvade);
+  const doLuckyBlow = useGameStore((s) => s.doLuckyBlow);
+  const autoRetreat = useGameStore((s) => s.autoRetreat);
+  const autoFollowUp = useGameStore((s) => s.autoFollowUp);
+  const autoEvadeMove = useGameStore((s) => s.autoEvadeMove);
   const endActivation = useGameStore((s) => s.endActivation);
   const endTurn = useGameStore((s) => s.endTurn);
   const checkEnd = useGameStore((s) => s.checkEnd);
@@ -242,6 +246,12 @@ export default function TableScreen() {
               <button type="button" onClick={doWildCharge}>Wild Charge</button>
               <button type="button" onClick={doCounterCharge}>Counter-charge</button>
               <button type="button" onClick={doEvade}>Evade</button>
+              <button type="button" onClick={doLuckyBlow}>Lucky Blow (-1)</button>
+            </div>
+            <div className="button-row wrap">
+              <button type="button" onClick={autoRetreat}>Retreat 3"</button>
+              <button type="button" onClick={autoFollowUp}>Follow-up 3"</button>
+              <button type="button" onClick={autoEvadeMove}>Evade move</button>
             </div>
             <p className="muted small">Tip: Shift+click a model to set target. Shoot/Attack auto-roll morale on casualties. Wild Charge checks 3"/12"; Evade marks activation (move manually).</p>
           </section>

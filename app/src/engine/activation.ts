@@ -79,3 +79,13 @@ export function setWavering(state: GameState, unitId: string, wavering: boolean)
     units: state.units.map((unit) => (unit.id === unitId ? { ...unit, wavering } : unit)),
   };
 }
+
+
+export type DoubleResolution = { state: GameState; message: string };
+
+export function applyActivationDouble(state: GameState, unitId: string, doubles: 1 | 6): DoubleResolution {
+  if (doubles === 1) {
+    return { state, message: 'DOUBLE 1: Wild Charge! Unit must charge nearest visible enemy (if none, no effect).' };
+  }
+  return { state, message: 'DOUBLE 6: Lucky Blow! Choose an enemy unit and remove 1 model (then check morale/officer risk as needed).' };
+}
