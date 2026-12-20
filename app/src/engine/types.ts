@@ -56,6 +56,8 @@ export type Unit = {
   activatedThisPhase: boolean;
   rallyTestedThisPhase: boolean;
   wildChargeTestedThisPhase: boolean;
+  /** Провал Wild Charge: позже в фазе разрешён только Move (§rules: fail ≠ end phase). */
+  wildChargeFailedThisPhase?: boolean;
   cumulativeCasualties: number;
   pendingEvadeCasualties?: number;
   fireArcDegrees?: number;

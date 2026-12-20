@@ -19,6 +19,7 @@ import {
   markActivated,
   missionAResult,
   moraleTest,
+  nearestEnemyUnit,
   moveUnitAwayFrom,
   moveUnitToward,
   officerUnitDestroyed,
@@ -440,6 +441,14 @@ export const useGameStore = create<GameStore>((set) => {
             },
           };
         }
+        if (unit.wildChargeFailedThisPhase && kind !== 'move') {
+          return {
+            state: {
+              ...s.state,
+              log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: `Only Move allowed after failed Wild Charge (${kind} blocked)` })],
+            },
+          };
+        }
         const result = orderedActivation(s.state, unitId, kind, rng);
         const msg = result.auto
           ? `${kind}: auto success`
@@ -551,19 +560,57 @@ export const useGameStore = create<GameStore>((set) => {
       set((s) => {
         const unitId = s.ui.selectedUnitId;
         if (!unitId) return s;
+        const unit = s.state.units.find((u) => u.id === unitId);
+        if (!unit) return s;
+        if (unit.wildChargeTestedThisPhase) {
+          return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: 'Wild Charge: already tested this phase' })] } };
+        }
         const check = wildChargeRequired(s.state, unitId);
         if (!check.required) {
           return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: `Wild Charge: not required (${check.reason})` })] } };
         }
+        const target = nearestEnemyUnit(s.state, unitId);
+        if (!target) return s;
+
+        const logs = [];
+        let nextState: GameState = {
+          ...s.state,
+          units: s.state.units.map((u) => (u.id === unitId ? { ...u, wildChargeTestedThisPhase: true } : u)),
+        };
+        let mustCharge = check.auto;
         if (check.auto) {
-          return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: `Wild Charge: AUTO (${check.reason}) - must charge nearest enemy` })] } };
+          logs.push(makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: `Wild Charge: AUTO (${check.reason}) — target forced: ${target.type}` }));
+        } else {
+          const result = wildChargeTest(s.state, unitId, rng);
+          mustCharge = result.success;
+          logs.push(makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, dice: result.dice, total: result.total, target: result.target, result: `Wild Charge test: ${result.success ? 'PASS — must charge' : 'FAIL — holds'} (${result.dice.join('+')}=${result.total} vs ${result.target}+); target forced: ${target.type}` }));
+          if (!result.success) {
+            nextState = {
+              ...nextState,
+              units: nextState.units.map((u) => (u.id === unitId ? { ...u, wildChargeFailedThisPhase: true } : u)),
+            };
+            return { state: { ...nextState, log: [...nextState.log, ...logs] }, ui: { ...s.ui, selectedTargetId: target.id } };
+          }
         }
-        const result = wildChargeTest(s.state, unitId, rng);
-        const msg = `Wild Charge test: ${result.success ? 'PASS - must charge' : 'FAIL - holds'} (${result.dice.join('+')}=${result.total} vs ${result.target}+)`;
-        const finalState = result.success
-          ? { ...s.state, units: s.state.units.map((u) => u.id === unitId ? { ...u, wildChargeTestedThisPhase: true } : u) }
-          : { ...markActivated(s.state, unitId), units: markActivated(s.state, unitId).units.map((u) => u.id === unitId ? { ...u, wildChargeTestedThisPhase: true } : u) };
-        return { state: { ...finalState, log: [...finalState.log, makeLogEntry({ turn: finalState.turn, phase: finalState.phase, kind: 'activation', unitId, dice: result.dice, total: result.total, target: result.target, result: msg })] } };
+
+        if (mustCharge) {
+          const inches = getProfile(unit.type).maxMovement;
+          const moved = moveUnitToward(nextState, unitId, target.id, inches, { contactUnitId: target.id });
+          nextState = moved;
+          const contact = attackContactCheck(nextState, unitId, target.id);
+          logs.push(makeLogEntry({
+            turn: nextState.turn,
+            phase: nextState.phase,
+            kind: 'move',
+            unitId,
+            result: contact.ok
+              ? `Wild Charge: reached ${target.type} in contact — resolve Attack now`
+              : moved === nextState && !contact.ok
+                ? 'Wild Charge: no legal charge path'
+                : `Wild Charge: advanced up to ${inches}" (${contact.reason})`,
+          }));
+        }
+        return { state: { ...nextState, log: [...nextState.log, ...logs] }, ui: { ...s.ui, selectedTargetId: target.id } };
       }),
 
     doCounterCharge: () =>
@@ -575,10 +622,26 @@ export const useGameStore = create<GameStore>((set) => {
         if (!canCounterCharge(unit)) {
           return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: 'Counter-charge: unit cannot counter-charge' })] } };
         }
+        const target = s.ui.selectedTargetId
+          ? s.state.units.find((u) => u.id === s.ui.selectedTargetId && u.player !== unit.player && u.models.length > 0) ?? null
+          : null;
+        const chosen = target ?? nearestEnemyUnit(s.state, unitId);
+        if (!chosen) {
+          return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: 'Counter-charge: no target' })] } };
+        }
         const result = wildChargeTest(s.state, unitId, rng);
-        const msg = `Counter-charge: ${result.success ? 'PASS - counter-charges into contact' : 'FAIL - stands'} (${result.dice.join('+')}=${result.total} vs ${result.target}+)`;
-        const finalState = { ...s.state, units: s.state.units.map((u) => u.id === unitId ? { ...u, wildChargeTestedThisPhase: true } : u) };
-        return { state: { ...finalState, log: [...finalState.log, makeLogEntry({ turn: finalState.turn, phase: finalState.phase, kind: 'activation', unitId, dice: result.dice, total: result.total, target: result.target, result: msg })] } };
+        let nextState: GameState = {
+          ...s.state,
+          units: s.state.units.map((u) => (u.id === unitId ? { ...u, wildChargeTestedThisPhase: true } : u)),
+        };
+        const logs = [makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, dice: result.dice, total: result.total, target: result.target, result: `Counter-charge: ${result.success ? 'PASS' : 'FAIL'} (${result.dice.join('+')}=${result.total} vs ${result.target}+) vs ${chosen.type}` })];
+        if (result.success) {
+          const inches = getProfile(unit.type).maxMovement;
+          nextState = moveUnitToward(nextState, unitId, chosen.id, inches, { contactUnitId: chosen.id });
+          const contact = attackContactCheck(nextState, unitId, chosen.id);
+          logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'move', unitId, result: contact.ok ? `Counter-charge: in contact with ${chosen.type} — resolve Attack now` : `Counter-charge: advanced but no contact (${contact.reason})` }));
+        }
+        return { state: { ...nextState, log: [...nextState.log, ...logs] }, ui: { ...s.ui, selectedTargetId: chosen.id } };
       }),
 
     doEvade: () =>
@@ -654,6 +717,7 @@ export const useGameStore = create<GameStore>((set) => {
               activatedThisPhase: false,
               rallyTestedThisPhase: false,
               wildChargeTestedThisPhase: false,
+              wildChargeFailedThisPhase: false,
             })),
             log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'event', result: `End turn. Active -> Player ${nextPlayer === 0 ? 'A' : 'B'}` })],
           },

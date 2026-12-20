@@ -259,7 +259,7 @@ export default function TableScreen() {
               <button type="button" onClick={autoFollowUp}>Follow-up 3"</button>
               <button type="button" onClick={autoEvadeMove}>Evade move</button>
             </div>
-            <p className="muted small">Tip: Shift+click a model to set target. Shoot/Attack auto-roll morale on casualties. Wild Charge checks 3"/12"; Evade marks activation (move manually).</p>
+            <p className="muted small">Tip: Shift+click a model to set target. Shoot/Attack auto-roll morale on casualties. Wild Charge forces the nearest enemy and moves into contact; a failed test allows only Move. Counter-charge also moves into contact. Resolve Attack separately after a charge.</p>
           </section>
 
           <section className="card">

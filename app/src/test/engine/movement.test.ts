@@ -72,4 +72,39 @@ describe('movement helpers / LOS', () => {
     expect(moved.units[0].models[0].x).toBeCloseTo(11);
     expect(validateUnitPlacement(moved, 'a', { contactUnitId: 'b' }).ok).toBe(true);
   });
+
+  it('impassable terrain blocks movement and placement', () => {
+    const wall: TerrainPiece = {
+      id: 'wall',
+      shape: { kind: 'rect', x: 14, y: 0, width: 2, height: 36 },
+      categories: ['impassable'],
+    };
+    const a = makeUnit('a', 0, 10, 10);
+    const b = makeUnit('b', 1, 20, 10);
+    const blocked = state([a, b], [wall]);
+    const moved = moveUnitToward(blocked, 'a', 'b', 8, { contactUnitId: 'b' });
+    expect(moved.units[0].models[0].x).toBe(10);
+
+    const inside = state([makeUnit('c', 0, 15, 10)], [wall]);
+    expect(validateUnitPlacement(inside, 'c').ok).toBe(false);
+  });
+
+  it('obscuring polygon blocks line of sight', () => {
+    const a = makeUnit('a', 0, 5, 10);
+    const b = makeUnit('b', 1, 25, 10);
+    const wood: TerrainPiece = {
+      id: 'wood',
+      shape: {
+        kind: 'poly',
+        points: [
+          { x: 14, y: 8 },
+          { x: 16, y: 8 },
+          { x: 16, y: 12 },
+          { x: 14, y: 12 },
+        ],
+      },
+      categories: ['obscuring'],
+    };
+    expect(hasLineOfSight(state([a, b], [wood]), a, b)).toBe(false);
+  });
 });

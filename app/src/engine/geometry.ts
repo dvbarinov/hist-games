@@ -1,5 +1,5 @@
 import { missionA } from './missionA';
-import type { GameState, Model, Unit } from './types';
+import type { GameState, Model, TerrainShape, Unit } from './types';
 
 export type Point = { x: number; y: number };
 
@@ -58,6 +58,13 @@ export function validateUnitPlacement(
   const errors: string[] = [];
   for (const model of unit.models) {
     if (!isOnTable(model)) errors.push(`Модель ${model.id} вне стола`);
+    if (state.terrain.some(
+      (piece) =>
+        piece.categories.includes('impassable') &&
+        pointInTerrainShape(model, piece.shape, model.baseRadius),
+    )) {
+      errors.push(`Модель ${model.id} в непроходимой местности`);
+    }
   }
 
   const center = cohesionCenter(unit);
@@ -111,12 +118,16 @@ export function replaceUnitModels(state: GameState, unitId: string, models: Mode
   };
 }
 
-export function centroid(unit: Unit): Point {
-  const n = Math.max(1, unit.models.length);
+export function centroidOfModels(models: Model[]): Point {
+  const n = Math.max(1, models.length);
   return {
-    x: unit.models.reduce((sum, m) => sum + m.x, 0) / n,
-    y: unit.models.reduce((sum, m) => sum + m.y, 0) / n,
+    x: models.reduce((sum, m) => sum + m.x, 0) / n,
+    y: models.reduce((sum, m) => sum + m.y, 0) / n,
   };
+}
+
+export function centroid(unit: Unit): Point {
+  return centroidOfModels(unit.models);
 }
 
 function translateUnit(unit: Unit, dx: number, dy: number): Model[] {
@@ -135,6 +146,7 @@ function findValidTranslation(
 ): GameState {
   const moving = state.units.find((u) => u.id === movingUnitId);
   if (!moving || moving.models.length === 0) return state;
+  const start = centroid(moving);
   for (const angle of MOVE_ANGLES) {
     const rad = (angle * Math.PI) / 180;
     const cos = Math.cos(rad);
@@ -142,6 +154,9 @@ function findValidTranslation(
     const rx = dx * cos - dy * sin;
     const ry = dx * sin + dy * cos;
     const candidate = replaceUnitModels(state, movingUnitId, translateUnit(moving, rx, ry));
+    if (pathBlockedByImpassable(state, start, centroidOfModels(candidate.units.find((u) => u.id === movingUnitId)!.models))) {
+      continue;
+    }
     if (validateUnitPlacement(candidate, movingUnitId, options).ok) return candidate;
   }
   return state;
@@ -222,6 +237,68 @@ export function segmentIntersectsRect(a: Point, b: Point, rect: { x: number; y: 
   return t0 <= t1;
 }
 
+export function pointInPolygon(point: Point, points: Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i];
+    const b = points[j];
+    const intersects =
+      (a.y > point.y) !== (b.y > point.y) &&
+      point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x;
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
+function orientation(a: Point, b: Point, c: Point): number {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+function segmentsIntersect(a: Point, b: Point, c: Point, d: Point): boolean {
+  const o1 = orientation(a, b, c);
+  const o2 = orientation(a, b, d);
+  const o3 = orientation(c, d, a);
+  const o4 = orientation(c, d, b);
+  return o1 * o2 < 0 && o3 * o4 < 0;
+}
+
+export function segmentIntersectsPolygon(a: Point, b: Point, points: Point[]): boolean {
+  if (points.length < 3) return false;
+  if (pointInPolygon(a, points) || pointInPolygon(b, points)) return true;
+  for (let i = 0; i < points.length; i += 1) {
+    const c = points[i];
+    const d = points[(i + 1) % points.length];
+    if (segmentsIntersect(a, b, c, d)) return true;
+  }
+  return false;
+}
+
+export function pointInTerrainShape(point: Point, shape: TerrainShape, padding = 0): boolean {
+  if (shape.kind === 'circle') {
+    return distance(point, { x: shape.x, y: shape.y }) <= shape.radius + padding;
+  }
+  if (shape.kind === 'rect') {
+    return (
+      point.x >= shape.x - padding &&
+      point.x <= shape.x + shape.width + padding &&
+      point.y >= shape.y - padding &&
+      point.y <= shape.y + shape.height + padding
+    );
+  }
+  return pointInPolygon(point, shape.points);
+}
+
+export function pathBlockedByImpassable(state: GameState, a: Point, b: Point): boolean {
+  for (const piece of state.terrain) {
+    if (!piece.categories.includes('impassable')) continue;
+    const shape = piece.shape;
+    if (shape.kind === 'circle' && segmentIntersectsCircle(a, b, { x: shape.x, y: shape.y }, shape.radius)) return true;
+    if (shape.kind === 'rect' && segmentIntersectsRect(a, b, shape)) return true;
+    if (shape.kind === 'poly' && segmentIntersectsPolygon(a, b, shape.points)) return true;
+  }
+  return false;
+}
+
 export function terrainBlocksLOS(state: GameState, a: Point, b: Point): boolean {
   for (const piece of state.terrain) {
     if (!piece.categories.includes('obscuring') && !piece.categories.includes('impassable')) continue;
@@ -230,8 +307,9 @@ export function terrainBlocksLOS(state: GameState, a: Point, b: Point): boolean 
       if (segmentIntersectsCircle(a, b, { x: shape.x, y: shape.y }, shape.radius)) return true;
     } else if (shape.kind === 'rect') {
       if (segmentIntersectsRect(a, b, shape)) return true;
+    } else if (shape.kind === 'poly') {
+      if (segmentIntersectsPolygon(a, b, shape.points)) return true;
     }
-    // poly ignored for MVP
   }
   return false;
 }

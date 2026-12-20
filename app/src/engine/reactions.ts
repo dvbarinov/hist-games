@@ -3,6 +3,26 @@ import { edgeDistance } from './geometry';
 import { unitById } from './combat';
 import type { GameState, Unit } from './types';
 
+/** Ближайший живой враг по минимальному зазору между базами. */
+export function nearestEnemyUnit(state: GameState, unitId: string): Unit | null {
+  const unit = unitById(state, unitId);
+  let best: Unit | null = null;
+  let bestDistance = Infinity;
+  for (const other of state.units) {
+    if (other.player === unit.player || other.models.length === 0) continue;
+    for (const m of unit.models) {
+      for (const om of other.models) {
+        const gap = edgeDistance(m, om);
+        if (gap < bestDistance) {
+          bestDistance = gap;
+          best = other;
+        }
+      }
+    }
+  }
+  return best;
+}
+
 export function hasRule(unit: Unit, needle: string): boolean {
   const profile = getProfile(unit.type);
   return profile.specialRules.some((r) => r.toLowerCase().includes(needle.toLowerCase()));
