@@ -44,7 +44,14 @@ export type MoveValidation = {
   errors: string[];
 };
 
-export function validateUnitPlacement(state: GameState, unitId: string): MoveValidation {
+/** `contactUnitId` разрешает контакт (0") только с этим вражеским юнитом — через Attack/follow-up. */
+export type PlacementOptions = { contactUnitId?: string | null };
+
+export function validateUnitPlacement(
+  state: GameState,
+  unitId: string,
+  options: PlacementOptions = {},
+): MoveValidation {
   const unit = state.units.find((candidate) => candidate.id === unitId);
   if (!unit) return { ok: false, errors: ['Юнит не найден'] };
 
@@ -63,9 +70,11 @@ export function validateUnitPlacement(state: GameState, unitId: string): MoveVal
       if (otherUnit.id === unit.id) continue;
       for (const other of otherUnit.models) {
         const gap = edgeDistance(model, other);
-        if (otherUnit.player === unit.player) {
+        if (gap < 0) {
+          errors.push('Модели перекрываются');
+        } else if (otherUnit.player === unit.player) {
           if (gap < 1) errors.push('Слишком близко к союзнику (минимум 1")');
-        } else if (gap < 3) {
+        } else if (options.contactUnitId !== otherUnit.id && gap < 3) {
           errors.push('Слишком близко к врагу (минимум 3", контакт только атакой)');
         }
       }
@@ -114,7 +123,37 @@ function translateUnit(unit: Unit, dx: number, dy: number): Model[] {
   return unit.models.map((m) => clampToTable({ ...m, x: m.x + dx, y: m.y + dy }));
 }
 
-export function moveUnitAwayFrom(state: GameState, movingUnitId: string, fromUnitId: string, inches: number): GameState {
+const MOVE_ANGLES = [0, 15, -15, 30, -30, 45, -45, 60, -60];
+
+/** Пробует смещение и небольшие развороты, пока не найдёт валидную позицию. */
+function findValidTranslation(
+  state: GameState,
+  movingUnitId: string,
+  dx: number,
+  dy: number,
+  options: PlacementOptions,
+): GameState {
+  const moving = state.units.find((u) => u.id === movingUnitId);
+  if (!moving || moving.models.length === 0) return state;
+  for (const angle of MOVE_ANGLES) {
+    const rad = (angle * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const rx = dx * cos - dy * sin;
+    const ry = dx * sin + dy * cos;
+    const candidate = replaceUnitModels(state, movingUnitId, translateUnit(moving, rx, ry));
+    if (validateUnitPlacement(candidate, movingUnitId, options).ok) return candidate;
+  }
+  return state;
+}
+
+export function moveUnitAwayFrom(
+  state: GameState,
+  movingUnitId: string,
+  fromUnitId: string,
+  inches: number,
+  options: PlacementOptions = {},
+): GameState {
   const moving = state.units.find((u) => u.id === movingUnitId);
   const from = state.units.find((u) => u.id === fromUnitId);
   if (!moving || !from || moving.models.length === 0 || from.models.length === 0) return state;
@@ -125,11 +164,16 @@ export function moveUnitAwayFrom(state: GameState, movingUnitId: string, fromUni
   const len = Math.hypot(dx, dy) || 1;
   dx = (dx / len) * inches;
   dy = (dy / len) * inches;
-  const moved = translateUnit(moving, dx, dy);
-  return replaceUnitModels(state, movingUnitId, moved);
+  return findValidTranslation(state, movingUnitId, dx, dy, options);
 }
 
-export function moveUnitToward(state: GameState, movingUnitId: string, toUnitId: string, inches: number): GameState {
+export function moveUnitToward(
+  state: GameState,
+  movingUnitId: string,
+  toUnitId: string,
+  inches: number,
+  options: PlacementOptions = {},
+): GameState {
   const moving = state.units.find((u) => u.id === movingUnitId);
   const to = state.units.find((u) => u.id === toUnitId);
   if (!moving || !to || moving.models.length === 0 || to.models.length === 0) return state;
@@ -139,13 +183,12 @@ export function moveUnitToward(state: GameState, movingUnitId: string, toUnitId:
   let dy = tc.y - mc.y;
   const len = Math.hypot(dx, dy);
   if (len === 0) return state;
-  // stop at contact (1" gap) rather than overlapping
+  // stop at base contact (edge gap 0) rather than overlapping
   const travel = Math.max(0, Math.min(inches, len - 2));
   if (travel === 0) return state;
   dx = (dx / len) * travel;
   dy = (dy / len) * travel;
-  const moved = translateUnit(moving, dx, dy);
-  return replaceUnitModels(state, movingUnitId, moved);
+  return findValidTranslation(state, movingUnitId, dx, dy, options);
 }
 
 

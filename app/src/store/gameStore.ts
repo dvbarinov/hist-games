@@ -447,9 +447,17 @@ export const useGameStore = create<GameStore>((set) => {
         let nextState = result.success ? s.state : markActivated(s.state, unitId);
         const logs = [makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'activation', unitId, dice: result.dice, total: result.total, target: result.target, result: msg })];
         if (result.doubles) {
-          const dbl = applyActivationDouble(nextState, unitId, result.doubles);
+          const dbl = applyActivationDouble(nextState, unitId, result.doubles, rng);
           nextState = dbl.state;
-          logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'event', unitId, result: dbl.message }));
+          if (dbl.endPhase) nextState = markActivated(nextState, unitId);
+          logs.push(makeLogEntry({
+            turn: nextState.turn,
+            phase: nextState.phase,
+            kind: 'event',
+            unitId,
+            dice: [dbl.roll],
+            result: `DOUBLE ${result.doubles} → ${dbl.roll}: ${dbl.message}`,
+          }));
         }
         return {
           state: {
@@ -599,7 +607,7 @@ export const useGameStore = create<GameStore>((set) => {
         const unitId = s.ui.selectedUnitId;
         const fromId = s.ui.selectedTargetId;
         if (!unitId || !fromId) return s;
-        const next = moveUnitAwayFrom(s.state, unitId, fromId, 3);
+        const next = moveUnitAwayFrom(s.state, unitId, fromId, 3, {});
         return { state: { ...next, log: [...next.log, makeLogEntry({ turn: next.turn, phase: next.phase, kind: 'move', unitId, result: 'Auto retreat 3" away from target' })] } };
       }),
 
@@ -608,7 +616,7 @@ export const useGameStore = create<GameStore>((set) => {
         const unitId = s.ui.selectedUnitId;
         const toId = s.ui.selectedTargetId;
         if (!unitId || !toId) return s;
-        const next = moveUnitToward(s.state, unitId, toId, 3);
+        const next = moveUnitToward(s.state, unitId, toId, 3, { contactUnitId: toId });
         return { state: { ...next, log: [...next.log, makeLogEntry({ turn: next.turn, phase: next.phase, kind: 'move', unitId, result: 'Auto follow-up up to 3" toward target' })] } };
       }),
 
@@ -620,7 +628,7 @@ export const useGameStore = create<GameStore>((set) => {
         const unit = s.state.units.find((u) => u.id === unitId);
         if (!unit) return s;
         const inches = Math.max(1, Math.floor(getProfile(unit.type).maxMovement / 2));
-        const next = moveUnitAwayFrom(s.state, unitId, fromId, inches);
+        const next = moveUnitAwayFrom(s.state, unitId, fromId, inches, {});
         return { state: { ...next, log: [...next.log, makeLogEntry({ turn: next.turn, phase: next.phase, kind: 'move', unitId, result: `Auto evade ${inches}\" away from target` })] } };
       }),
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createInitialGameState, hasLineOfSight, moveUnitAwayFrom, moveUnitToward, terrainBlocksLOS } from '../../engine';
+import { createInitialGameState, hasLineOfSight, moveUnitAwayFrom, moveUnitToward, terrainBlocksLOS, validateUnitPlacement } from '../../engine';
 import type { GameState, TerrainPiece, Unit } from '../../engine/types';
 
 function makeUnit(id: string, player: 0 | 1, x: number, y: number): Unit {
@@ -54,5 +54,22 @@ describe('movement helpers / LOS', () => {
     const blocked = state([a, b], [wall]);
     expect(terrainBlocksLOS(blocked, { x: 5, y: 10 }, { x: 25, y: 10 })).toBe(true);
     expect(hasLineOfSight(blocked, a, b)).toBe(false);
+  });
+
+  it('allows enemy contact only for the designated contact unit', () => {
+    const contact = makeUnit('a', 0, 10, 10);
+    const enemy = makeUnit('b', 1, 12, 10); // edge gap 0
+    const s = state([contact, enemy]);
+    expect(validateUnitPlacement(s, 'a').ok).toBe(false);
+    expect(validateUnitPlacement(s, 'a', { contactUnitId: 'b' }).ok).toBe(true);
+  });
+
+  it('follow-up moves into legal contact with target', () => {
+    const a = makeUnit('a', 0, 10, 10);
+    const b = makeUnit('b', 1, 13, 10);
+    const s = state([a, b]);
+    const moved = moveUnitToward(s, 'a', 'b', 3, { contactUnitId: 'b' });
+    expect(moved.units[0].models[0].x).toBeCloseTo(11);
+    expect(validateUnitPlacement(moved, 'a', { contactUnitId: 'b' }).ok).toBe(true);
   });
 });

@@ -12,7 +12,8 @@ npm run build
 ```
 
 M4+ добивки: M0–M4 + проверка дальности/LOS стрельбы, контакт для атаки,
-обработка double 1/6 в activation (лог), Lucky Blow (-1), авто Retreat/Follow-up/Evade move.
+табличные double 1/6 (§13.9, doubleTable.json), Lucky Blow (-1),
+авто Retreat/Follow-up/Evade move с проверкой валидности и контактом только с целью.
 Кампания на 2+ боя, honour, экран результата, история, упрощённые раны офицера.
-`npm test`: 19 файлов / 78 тестов. React/Vitest warnings в консоли тестов
+`npm test`: 20 файлов / 87 тестов. React/Vitest warnings в консоли тестов
 исходят из существующего setup.test и не ломают результат.

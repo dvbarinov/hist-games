@@ -70,7 +70,13 @@ export default function TableScreen() {
     const point = svgPoint(svgRef.current, event.clientX, event.clientY);
     moveModel(drag.unitId, drag.modelId, point.x, point.y);
 
-    const validation = validateUnitPlacement(useGameStore.getState().state, drag.unitId);
+    const contactUnitId =
+      ui.selectedUnitId === drag.unitId ? ui.selectedTargetId ?? undefined : undefined;
+    const validation = validateUnitPlacement(
+      useGameStore.getState().state,
+      drag.unitId,
+      { contactUnitId },
+    );
     if (!validation.ok && dragStart) {
       moveModel(drag.unitId, drag.modelId, dragStart.x, dragStart.y);
       log({ kind: 'move', unitId: drag.unitId, result: `Move blocked: ${validation.errors[0]}` });
