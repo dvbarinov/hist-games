@@ -58,6 +58,15 @@ describe('double 1/6 event table (§13.9)', () => {
     expect(result.state.units[0].wavering).toBe(true);
   });
 
+  it('double 1 -> 4 exposes a separate bonus Attack order', () => {
+    const s = state([makeUnit('own', 0, 'Pike', 10)]);
+    const result = applyActivationDouble(s, 'own', 1, fixedRng(4));
+    expect(result.effect).toBe('attack');
+    expect(result.extraOrder).toBe('attack');
+    expect(result.endPhase).toBe(true);
+    expect(result.message).toContain('Attack!');
+  });
+
   it('double 6 -> 1 auto-rallies a friendly Wavering unit', () => {
     const s = state([
       makeUnit('own', 0, 'Pike', 10, { wavering: true }),

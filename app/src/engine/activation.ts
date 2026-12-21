@@ -90,6 +90,8 @@ export type DoubleResolution = {
   roll: number;
   effect: string;
   endPhase: boolean;
+  /** Дабл-1 → 4 даёт один дополнительный приказ Attack тому же юниту. */
+  extraOrder?: 'attack';
 };
 
 function nearestEnemy(state: GameState, unit: Unit): Unit | null {
@@ -173,7 +175,7 @@ export function applyActivationDouble(
     }
     case '1:attack':
       message = 'Double 1 → 4: Attack! extra order — resolve Attack now, then phase ends';
-      break;
+      return { state: next, message, roll, effect, endPhase: true, extraOrder: 'attack' };
     case '1:autoWaver':
       next = setWavering(next, unitId, true);
       message = 'Double 1 → 5: unit becomes Wavering';

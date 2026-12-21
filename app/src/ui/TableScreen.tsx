@@ -35,6 +35,10 @@ export default function TableScreen() {
   const attemptActivation = useGameStore((s) => s.attemptActivation);
   const doShoot = useGameStore((s) => s.doShoot);
   const doAttack = useGameStore((s) => s.doAttack);
+  const pendingAttack = useGameStore((s) => s.pendingAttack);
+  const bonusAttackUnitId = useGameStore((s) => s.bonusAttackUnitId);
+  const resolvePendingAttack = useGameStore((s) => s.resolvePendingAttack);
+  const cancelAttack = useGameStore((s) => s.cancelAttack);
   const doRally = useGameStore((s) => s.doRally);
   const doWildCharge = useGameStore((s) => s.doWildCharge);
   const doCounterCharge = useGameStore((s) => s.doCounterCharge);
@@ -241,17 +245,34 @@ export default function TableScreen() {
               </select>
             </div>
 
+            {bonusAttackUnitId && !pendingAttack && (
+              <p className="muted small">
+                <strong>Double 1 → 4: Attack!</strong> Bonus order pending for <strong>{bonusAttackUnitId}</strong> — select an enemy target, then declare the bonus Attack. The phase ends after it.
+              </p>
+            )}
+
+            {pendingAttack && (
+              <p className="muted small">
+                {pendingAttack.bonus && <strong>Bonus Attack. </strong>}
+                Reaction window: <strong>{pendingAttack.defenderId}</strong> may Evade or Counter-charge before the declared Attack is resolved.
+                {pendingAttack.evadeDeclared && ' Evade declared.'}
+                {pendingAttack.counterDeclared && ' Counter-charge declared.'}
+              </p>
+            )}
+
             <div className="button-row wrap">
               <button type="button" onClick={() => doShoot({ longRange, targetInCover })}>Resolve Shoot</button>
-              <button type="button" onClick={() => doAttack({ terrain: attackTerrain })}>Resolve Attack</button>
+              <button type="button" onClick={() => doAttack({ terrain: attackTerrain })} disabled={!!pendingAttack}>{bonusAttackUnitId ? 'Declare bonus Attack' : 'Declare Attack'}</button>
+              {pendingAttack && <button type="button" onClick={resolvePendingAttack}>Resolve declared Attack</button>}
+              {pendingAttack && <button type="button" onClick={cancelAttack}>Cancel Attack</button>}
               <button type="button" onClick={doRally}>Rally</button>
               <button type="button" onClick={endActivation}>End activation</button>
             </div>
 
             <div className="button-row wrap">
-              <button type="button" onClick={doWildCharge}>Wild Charge</button>
-              <button type="button" onClick={doCounterCharge}>Counter-charge</button>
-              <button type="button" onClick={doEvade}>Evade</button>
+              <button type="button" onClick={doWildCharge} disabled={!!pendingAttack}>Wild Charge</button>
+              <button type="button" onClick={doCounterCharge}>Counter-charge{pendingAttack ? ` (defender ${pendingAttack.defenderId})` : ''}</button>
+              <button type="button" onClick={doEvade}>Evade{pendingAttack ? ` (defender ${pendingAttack.defenderId})` : ''}</button>
               <button type="button" onClick={doLuckyBlow}>Lucky Blow (-1)</button>
             </div>
             <div className="button-row wrap">
@@ -259,7 +280,7 @@ export default function TableScreen() {
               <button type="button" onClick={autoFollowUp}>Follow-up 3"</button>
               <button type="button" onClick={autoEvadeMove}>Evade move</button>
             </div>
-            <p className="muted small">Tip: Shift+click a model to set target. Shoot/Attack auto-roll morale on casualties. Wild Charge forces the nearest enemy, moves into contact and resolves Attack automatically; a failed test allows only Move. Counter-charge does the same on 7+. One Attack per activation.</p>
+            <p className="muted small">Tip: Shift+click a model to set target. Declare Attack opens a reaction window; the defender may Evade or Counter-charge, then Resolve declared Attack finishes the combat. Wild Charge forces the nearest enemy, moves into contact and resolves Attack automatically; a failed test allows only Move. Double 1 → 4 grants one bonus Attack order to the same unit. One Attack per activation.</p>
           </section>
 
           <section className="card">
