@@ -2,6 +2,8 @@ import { getProfile } from './company';
 import { casualtiesFromHits, removeCasualties, unitById } from './combat';
 import { countHits, rollD6 } from './dice';
 import { edgeDistance, hasLineOfSight } from './geometry';
+import { officerLuckyBlowCheck } from './hazard';
+import type { OfficerCasualtyCheck } from './hazard';
 import type { GameState } from './types';
 import type { Rng } from './rng';
 
@@ -11,6 +13,7 @@ export type ShootResult = {
   dice: number[];
   casualties: number;
   moraleTestTriggered: boolean;
+  officerChecks: OfficerCasualtyCheck[];
 };
 
 export type ShootOptions = {
@@ -58,7 +61,8 @@ export function resolveShoot(
   if (options.targetInCover) stamina += 1;
 
   const { casualties } = casualtiesFromHits(hits, stamina);
-  const next = removeCasualties(state, targetId, casualties);
+  const officer = officerLuckyBlowCheck(state, targetId, casualties, rng);
+  const next = removeCasualties(officer.state, targetId, officer.normalCasualties);
 
   const result: ShootResult = {
     hits,
@@ -66,6 +70,7 @@ export function resolveShoot(
     dice,
     casualties,
     moraleTestTriggered: casualties > 0,
+    officerChecks: officer.checks,
   };
 
   // mark first salvo used

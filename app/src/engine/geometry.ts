@@ -135,6 +135,89 @@ function translateUnit(unit: Unit, dx: number, dy: number): Model[] {
 }
 
 const MOVE_ANGLES = [0, 15, -15, 30, -30, 45, -45, 60, -60];
+const DETOUR_STEP = 0.5;
+const DETOUR_DIRS = [
+  [1, 0], [-1, 0], [0, 1], [0, -1],
+  [1, 1], [1, -1], [-1, 1], [-1, -1],
+] as const;
+
+type DetourNode = { x: number; y: number; g: number; f: number };
+
+function detourKey(p: Point): string {
+  return `${Math.round(p.x / DETOUR_STEP)}:${Math.round(p.y / DETOUR_STEP)}`;
+}
+
+function detourPlacement(
+  state: GameState,
+  movingUnitId: string,
+  start: Point,
+  center: Point,
+  options: PlacementOptions,
+): GameState | null {
+  const moving = state.units.find((u) => u.id === movingUnitId);
+  if (!moving) return null;
+  const dx = center.x - start.x;
+  const dy = center.y - start.y;
+  const models = moving.models.map((m) => clampToTable({ ...m, x: m.x + dx, y: m.y + dy }));
+  const candidate = replaceUnitModels(state, movingUnitId, models);
+  return validateUnitPlacement(candidate, movingUnitId, options).ok ? candidate : null;
+}
+
+/**
+ * Простой A* по сетке 0.5": ведёт центроид юнита в обход непроходимой местности,
+ * укладываясь в доступное расстояние. Используется как fallback, когда прямой
+ * сдвиг с разворотами заблокирован.
+ */
+export function findDetourTranslation(
+  state: GameState,
+  movingUnitId: string,
+  dx: number,
+  dy: number,
+  options: PlacementOptions,
+): GameState {
+  const moving = state.units.find((u) => u.id === movingUnitId);
+  if (!moving || moving.models.length === 0) return state;
+  const start = centroid(moving);
+  const goal = {
+    x: Math.min(Math.max(start.x + dx, 1), missionA.table.width - 1),
+    y: Math.min(Math.max(start.y + dy, 1), missionA.table.height - 1),
+  };
+  const budget = Math.hypot(dx, dy) + 1e-6;
+  const open: DetourNode[] = [{ ...start, g: 0, f: distance(start, goal) }];
+  const bestG = new Map<string, number>([[detourKey(start), 0]]);
+  const visited = new Set<string>();
+  let best = start;
+
+  while (open.length > 0) {
+    open.sort((a, b) => a.f - b.f);
+    const current = open.shift()!;
+    const key = detourKey(current);
+    if (visited.has(key)) continue;
+    visited.add(key);
+
+    if (distance(current, goal) < distance(best, goal)) best = current;
+    if (distance(current, goal) <= DETOUR_STEP) break;
+
+    for (const [ux, uy] of DETOUR_DIRS) {
+      const next = {
+        x: current.x + ux * DETOUR_STEP,
+        y: current.y + uy * DETOUR_STEP,
+      };
+      if (next.x < 1 || next.y < 1 || next.x > missionA.table.width - 1 || next.y > missionA.table.height - 1) continue;
+      const g = current.g + Math.hypot(ux, uy) * DETOUR_STEP;
+      if (g > budget) continue;
+      const nextKey = detourKey(next);
+      if (g >= (bestG.get(nextKey) ?? Infinity)) continue;
+      if (pathBlockedByImpassable(state, current, next)) continue;
+      if (!detourPlacement(state, movingUnitId, start, next, options)) continue;
+      bestG.set(nextKey, g);
+      open.push({ ...next, g, f: g + distance(next, goal) });
+    }
+  }
+
+  if (distance(best, goal) >= distance(start, goal) - 0.25) return state;
+  return detourPlacement(state, movingUnitId, start, best, options) ?? state;
+}
 
 /** Пробует смещение и небольшие развороты, пока не найдёт валидную позицию. */
 function findValidTranslation(
@@ -159,7 +242,7 @@ function findValidTranslation(
     }
     if (validateUnitPlacement(candidate, movingUnitId, options).ok) return candidate;
   }
-  return state;
+  return findDetourTranslation(state, movingUnitId, dx, dy, options);
 }
 
 export function moveUnitAwayFrom(

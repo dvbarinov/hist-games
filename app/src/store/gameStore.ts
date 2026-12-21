@@ -1,9 +1,11 @@
 import { create } from 'zustand';
 import {
   Rng,
+  advanceOfficer,
   applyActivationDouble,
   applyModelMove,
   applyMoraleOutcome,
+  applyOfficerInjury,
   applyRally,
   autoDeployUnits,
   applyLuckyBlow,
@@ -22,6 +24,7 @@ import {
   nearestEnemyUnit,
   moveUnitAwayFrom,
   moveUnitToward,
+  officerLuckyBlowCheck,
   officerUnitDestroyed,
   orderedActivation,
   rallyTest,
@@ -29,15 +32,15 @@ import {
   attackContactCheck,
   resolveShoot,
   rollOfficerDraft,
-  rollOfficerWound,
+  rollOfficerInjury,
   sampleCompanies,
   shootRangeCheck,
   validateCompany,
   wildChargeRequired,
   wildChargeTest,
-  applyOfficerWound,
 } from '../engine';
 import type { MissionResult } from '../engine/missionA';
+import type { OfficerCasualtyCheck } from '../engine/hazard';
 import type {
   CompanyDraft,
   GameState,
@@ -113,6 +116,7 @@ function resolveAttackFlow(
         result: `Attack: A hits ${result.attackHits} (cas ${result.defenderCasualties}), D hits ${result.defenceHits} (cas ${result.attackerCasualties}), ${result.attackerWon ? 'attacker wins' : 'defender wins/tie'}.${followUp}`,
       }),
     ];
+    logs.push(...officerCasualtyLogs(next, result.officerChecks ?? []));
 
     if (result.defenderCasualties > 0 && next.units.some((u) => u.id === defenderId && u.models.length > 0)) {
       const outcome = moraleTest(next, defenderId, roll);
@@ -151,6 +155,16 @@ function resolveAttackFlow(
   } catch (err) {
     return { state, logs: [], blocked: err instanceof Error ? err.message : 'Attack failed' };
   }
+}
+
+function officerCasualtyLogs(state: GameState, checks: OfficerCasualtyCheck[]): ReturnType<typeof makeLogEntry>[] {
+  return checks.map((check) => makeLogEntry({
+    turn: state.turn,
+    phase: state.phase,
+    kind: 'event',
+    unitId: check.unitId,
+    result: `Officer ${check.player === 0 ? 'A' : 'B'} — ${check.effect}${check.dice.length ? ` (2d6=${check.dice.join('+')}=${check.total})` : ''}`,
+  }));
 }
 
 export function createInitialSetup(seed = 1): SetupDraft {
@@ -557,6 +571,7 @@ export const useGameStore = create<GameStore>((set) => {
           const logs = [
             makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'shoot', unitId: shooterId, dice: result.dice, result: `Shoot: ${result.hits} hits, ${result.casualties} casualties to ${targetId}` }),
           ];
+          logs.push(...officerCasualtyLogs(nextState, result.officerChecks ?? []));
           if (result.casualties > 0) {
             const outcome = moraleTest(nextState, targetId, rng);
             nextState = applyMoraleOutcome(nextState, targetId, outcome);
@@ -724,8 +739,13 @@ export const useGameStore = create<GameStore>((set) => {
       set((s) => {
         const targetId = s.ui.selectedTargetId;
         if (!targetId) return s;
-        const nextState = applyLuckyBlow(s.state, targetId);
-        return { state: { ...nextState, log: [...nextState.log, makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'event', unitId: targetId, result: 'Lucky Blow: 1 model removed from target' })] } };
+        const officer = officerLuckyBlowCheck(s.state, targetId, 1, rng);
+        const nextState = officer.normalCasualties > 0 ? applyLuckyBlow(officer.state, targetId) : officer.state;
+        const logs = [
+          makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'event', unitId: targetId, result: 'Lucky Blow: 1 model removed from target' }),
+          ...officerCasualtyLogs(nextState, officer.checks),
+        ];
+        return { state: { ...nextState, log: [...nextState.log, ...logs] } };
       }),
 
     autoRetreat: () =>
@@ -807,23 +827,38 @@ export const useGameStore = create<GameStore>((set) => {
         const result = missionAResult(s.state);
         let nextState = { ...s.state, ended: true };
 
-        // Officer wound check if officer unit destroyed
+        // Послебоевое ранение 2d6, если офицер/его юнит выбыл.
         const logs = [makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'event', result: `Battle ended: ${result.reason} (A ${result.scoreA} / B ${result.scoreB})` })];
+        const injuryHonour: Record<Player, number> = { 0: 0, 1: 0 };
         for (const player of [0, 1] as Player[]) {
-          if (officerUnitDestroyed(nextState, player)) {
-            const wound = rollOfficerWound(rng);
-            nextState = applyOfficerWound(nextState, player, wound);
-            logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'event', unitId: nextState.officers[player].unitId, result: `Officer ${player === 0 ? 'A' : 'B'}: ${wound.effect} (d6=${wound.roll})` }));
+          const officer = nextState.officers[player];
+          if (officerUnitDestroyed(nextState, player) || !officer.alive || officer.captured) {
+            const injury = rollOfficerInjury(rng);
+            const updated = applyOfficerInjury(officer, injury, rng);
+            injuryHonour[player] += injury.injury.honourDelta;
+            nextState = {
+              ...nextState,
+              officers: { ...nextState.officers, [player]: updated },
+            };
+            logs.push(makeLogEntry({
+              turn: nextState.turn,
+              phase: nextState.phase,
+              kind: 'event',
+              unitId: officer.unitId,
+              result: `Officer ${player === 0 ? 'A' : 'B'} injury: ${injury.injury.name} — ${injury.injury.effect} (2d6=${injury.dice.join('+')}=${injury.total}, Honour ${injury.injury.honourDelta >= 0 ? '+' : ''}${injury.injury.honourDelta})`,
+            }));
           }
         }
 
+        const honourA = result.honourA + injuryHonour[0];
+        const honourB = result.honourB + injuryHonour[1];
         nextState = {
           ...nextState,
           honour: {
-            0: nextState.honour[0] + result.honourA,
-            1: nextState.honour[1] + result.honourB,
+            0: nextState.honour[0] + honourA,
+            1: nextState.honour[1] + honourB,
           },
-          log: [...nextState.log, ...logs, makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'honour', result: `Honour this battle: A +${result.honourA}, B +${result.honourB}` })],
+          log: [...nextState.log, ...logs, makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'honour', result: `Honour this battle: A +${honourA}, B +${honourB}` })],
         };
 
         return {
@@ -831,8 +866,8 @@ export const useGameStore = create<GameStore>((set) => {
           campaign: {
             battle: s.campaign.battle,
             totalHonour: {
-              0: s.campaign.totalHonour[0] + result.honourA,
-              1: s.campaign.totalHonour[1] + result.honourB,
+              0: s.campaign.totalHonour[0] + honourA,
+              1: s.campaign.totalHonour[1] + honourB,
             },
             history: [...s.campaign.history, result],
           },
@@ -855,12 +890,12 @@ export const useGameStore = create<GameStore>((set) => {
             return { ...unit, models: unit.models.map((model, modelIndex) => ({ ...model, ...(saved[modelIndex] ?? {}) })) };
           });
         });
-        const officers = {} as Record<Player, any>;
+        const officers = {} as Record<Player, ReturnType<typeof advanceOfficer>>;
         for (const player of [0, 1] as Player[]) {
           const firstUnit = units.find((unit) => unit.player === player);
           const prev = s.state.officers[player];
-          const created = createOfficer(player, setup.companies[player].officer, firstUnit?.id ?? '');
-          officers[player] = { ...created, alive: prev.alive, wavering: prev.wavering, honour: prev.honour };
+          const advanced = advanceOfficer(prev, setup.companies[player].officer, rng);
+          officers[player] = { ...advanced, unitId: firstUnit?.id ?? '' };
         }
         const base = createInitialGameState(setup.seed + s.campaign.battle);
         const state: GameState = {

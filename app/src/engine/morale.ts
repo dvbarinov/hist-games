@@ -23,7 +23,7 @@ export function companyLostHalfPoints(state: GameState, player: Player): boolean
 
 export function officerMoraleBonus(state: GameState, unit: Unit): number {
   const officer = state.officers[unit.player];
-  if (!officer.alive || officer.wavering) return 0;
+  if (!officer.alive || officer.captured || officer.wavering) return 0;
   const officerUnit = state.units.find((candidate) => candidate.id === officer.unitId);
   if (!officerUnit || officerUnit.models.length === 0) return 0;
   // within 12" of officer's unit (any model to any model)

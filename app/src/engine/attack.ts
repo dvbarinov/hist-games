@@ -4,6 +4,8 @@ import { countHits, rollD6 } from './dice';
 import type { GameState } from './types';
 import type { Rng } from './rng';
 import { mustFollowUp } from './reactions';
+import { officerLuckyBlowCheck } from './hazard';
+import type { OfficerCasualtyCheck } from './hazard';
 
 export type AttackResult = {
   attackHits: number;
@@ -13,6 +15,7 @@ export type AttackResult = {
   attackerWon: boolean;
   defenderRouted: boolean;
   attackerFollowUp: boolean;
+  officerChecks: OfficerCasualtyCheck[];
 };
 
 export type AttackOptions = {
@@ -65,8 +68,13 @@ export function resolveAttack(
   const attackerCasualtiesDealt = casualtiesFromHits(attackHits, defenderStamina).casualties;
   const defenderCasualtiesDealt = casualtiesFromHits(defenceHits, attackerStamina).casualties;
 
-  let next = removeCasualties(state, defenderId, attackerCasualtiesDealt);
-  next = removeCasualties(next, attackerId, defenderCasualtiesDealt);
+  // §13.3: Lucky Blow officer checks happen before models are removed.
+  const defenderOfficer = officerLuckyBlowCheck(state, defenderId, attackerCasualtiesDealt, rng);
+  let next = defenderOfficer.state;
+  const attackerOfficer = officerLuckyBlowCheck(next, attackerId, defenderCasualtiesDealt, rng);
+  next = attackerOfficer.state;
+  next = removeCasualties(next, defenderId, defenderOfficer.normalCasualties);
+  next = removeCasualties(next, attackerId, attackerOfficer.normalCasualties);
 
   // Winner: attacker wins only if inflicted more casualties; equal or less => defender wins (attacker retreats)
   const attackerWon = attackerCasualtiesDealt > defenderCasualtiesDealt;
@@ -88,6 +96,7 @@ export function resolveAttack(
     attackerWon,
     defenderRouted: (next.units.find((u) => u.id === defenderId)?.models.length ?? 0) === 0,
     attackerFollowUp: attackerWon && attackerSurvives && mustFollowUp(attacker),
+    officerChecks: [...defenderOfficer.checks, ...attackerOfficer.checks],
   };
 
   return { state: next, result };

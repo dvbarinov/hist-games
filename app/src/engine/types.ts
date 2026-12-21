@@ -75,6 +75,20 @@ export type Officer = {
   traits: string[];
   alive: boolean;
   wavering: boolean;
+  captured?: boolean;
+  rank?: string;
+};
+
+export type OfficerInjuryDef = {
+  dice: number;
+  id: string;
+  name: string;
+  effect: string;
+  honourDelta: number;
+  dead: boolean;
+  wounded: boolean;
+  captured: boolean;
+  traitLoss: boolean;
 };
 
 export type TerrainPiece = {

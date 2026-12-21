@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createInitialGameState, hasLineOfSight, moveUnitAwayFrom, moveUnitToward, terrainBlocksLOS, validateUnitPlacement } from '../../engine';
+import { createInitialGameState, findDetourTranslation, hasLineOfSight, moveUnitAwayFrom, moveUnitToward, terrainBlocksLOS, validateUnitPlacement } from '../../engine';
 import type { GameState, TerrainPiece, Unit } from '../../engine/types';
 
 function makeUnit(id: string, player: 0 | 1, x: number, y: number): Unit {
@@ -83,10 +83,26 @@ describe('movement helpers / LOS', () => {
     const b = makeUnit('b', 1, 20, 10);
     const blocked = state([a, b], [wall]);
     const moved = moveUnitToward(blocked, 'a', 'b', 8, { contactUnitId: 'b' });
-    expect(moved.units[0].models[0].x).toBe(10);
+    expect(moved.units[0].models[0].x).toBeLessThan(14);
 
     const inside = state([makeUnit('c', 0, 15, 10)], [wall]);
     expect(validateUnitPlacement(inside, 'c').ok).toBe(false);
+  });
+
+  it('A* detour goes around a partial impassable obstacle', () => {
+    const wall: TerrainPiece = {
+      id: 'wall',
+      shape: { kind: 'rect', x: 14, y: 9, width: 2, height: 2 },
+      categories: ['impassable'],
+    };
+    const a = makeUnit('a', 0, 10, 10);
+    const b = makeUnit('b', 1, 30, 10);
+    const s = state([a, b], [wall]);
+
+    const moved = findDetourTranslation(s, 'a', 14, 0, {});
+
+    expect(moved.units[0].models[0].x).toBeGreaterThan(17);
+    expect(validateUnitPlacement(moved, 'a').ok).toBe(true);
   });
 
   it('obscuring polygon blocks line of sight', () => {

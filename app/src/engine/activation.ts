@@ -60,7 +60,7 @@ export function officerActivationBonus(state: GameState, unit: Unit): number {
   // reuse proximity check; Brave gives +2 to morale but activation says +1 (book states +1 to ordered activations). 
   // Keep +1 for activations.
   const officer = state.officers[unit.player];
-  if (!officer.alive || officer.wavering) return 0;
+  if (!officer.alive || officer.captured || officer.wavering) return 0;
   const officerUnit = state.units.find((candidate) => candidate.id === officer.unitId);
   if (!officerUnit || officerUnit.models.length === 0) return 0;
   const close = officerUnit.models.some((om) =>

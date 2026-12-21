@@ -1,0 +1,13 @@
+[
+  { "dice": 2, "id": "cowardice", "name": "Позорная смерть", "effect": "Офицер расстрелян за трусость; назначается новый", "honourDelta": -5, "dead": true, "wounded": false, "captured": false, "traitLoss": false },
+  { "dice": 3, "id": "graveWound1", "name": "Тяжёлая рана", "effect": "Тяжёлая рана; теряется случайный трейт", "honourDelta": 0, "dead": false, "wounded": true, "captured": false, "traitLoss": true },
+  { "dice": 4, "id": "graveWound2", "name": "Тяжёлая рана", "effect": "Тяжёлая рана; теряется случайный трейт", "honourDelta": 0, "dead": false, "wounded": true, "captured": false, "traitLoss": true },
+  { "dice": 5, "id": "ransom3", "name": "Плен", "effect": "Плен; выкуп 3 Honour", "honourDelta": -3, "dead": false, "wounded": false, "captured": true, "traitLoss": false },
+  { "dice": 6, "id": "ransom4", "name": "Плен", "effect": "Плен; выкуп 4 Honour", "honourDelta": -4, "dead": false, "wounded": false, "captured": true, "traitLoss": false },
+  { "dice": 7, "id": "ransom5", "name": "Плен", "effect": "Плен; выкуп 5 Honour", "honourDelta": -5, "dead": false, "wounded": false, "captured": true, "traitLoss": false },
+  { "dice": 8, "id": "heroReturn1", "name": "Героическое возвращение", "effect": "Героическое возвращение; +1 Honour", "honourDelta": 1, "dead": false, "wounded": false, "captured": false, "traitLoss": false },
+  { "dice": 9, "id": "heroReturn2", "name": "Героическое возвращение", "effect": "Героическое возвращение; +1 Honour", "honourDelta": 1, "dead": false, "wounded": false, "captured": false, "traitLoss": false },
+  { "dice": 10, "id": "heroReturn3", "name": "Героическое возвращение", "effect": "Героическое возвращение; +1 Honour", "honourDelta": 1, "dead": false, "wounded": false, "captured": false, "traitLoss": false },
+  { "dice": 11, "id": "heroReturn4", "name": "Героическое возвращение", "effect": "Героическое возвращение; +3 Honour", "honourDelta": 3, "dead": false, "wounded": false, "captured": false, "traitLoss": false },
+  { "dice": 12, "id": "heroReturn5", "name": "Героическое возвращение", "effect": "Героическое возвращение; +3 Honour", "honourDelta": 3, "dead": false, "wounded": false, "captured": false, "traitLoss": false }
+]
