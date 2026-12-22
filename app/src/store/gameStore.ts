@@ -59,6 +59,14 @@ import type {
   UnitType,
 } from '../engine';
 import type { Lang } from '../i18n';
+import {
+  clearSaveSnapshot,
+  loadSavedLang,
+  loadSnapshot,
+  saveLang,
+  saveSnapshot,
+  snapshotFromStore,
+} from './persistence';
 
 export type Screen = 'setup' | 'table' | 'end';
 
@@ -247,8 +255,18 @@ export type GameStore = {
   /** Дабл-1 → 4: один дополнительный Attack для этого юнита. */
   bonusAttackUnitId: string | null;
   pendingChallenge: PendingChallenge;
+  /** Экран передачи устройства перед фазой Player B (или при загрузке сохранения с активным B). */
+  privacyGate: Player | null;
+  savedAt: string | null;
+  hasSave: boolean;
+  saveError: boolean;
 
   setLang: (lang: Lang) => void;
+  confirmPrivacyGate: () => void;
+  requestPrivacyGate: () => void;
+  saveNow: () => boolean;
+  loadSaved: () => boolean;
+  clearSaved: () => void;
   setSeed: (seed: number) => void;
   setAttacker: (player: Player) => void;
   setPost1678: (value: boolean) => void;
@@ -330,8 +348,45 @@ export const useGameStore = create<GameStore>((set) => {
     pendingAttack: null,
     bonusAttackUnitId: null,
     pendingChallenge: null,
+    privacyGate: null,
+    savedAt: null,
+    hasSave: false,
+    saveError: false,
 
-    setLang: (lang) => set({ lang }),
+    setLang: (lang) => {
+      saveLang(lang);
+      set({ lang });
+    },
+    confirmPrivacyGate: () => set({ privacyGate: null }),
+    requestPrivacyGate: () => set((s) => ({ privacyGate: s.state.activePlayer })),
+    saveNow: () => writeSave(true),
+    loadSaved: () => {
+      const snapshot = loadSnapshot();
+      if (!snapshot) return false;
+      rng = new Rng(snapshot.state.rngSeed);
+      rng.setState(snapshot.rngState);
+      set({
+        screen: snapshot.screen,
+        lang: snapshot.lang,
+        setup: snapshot.setup,
+        setupError: null,
+        state: snapshot.state,
+        ui: snapshot.ui,
+        campaign: snapshot.campaign,
+        pendingAttack: snapshot.pendingAttack,
+        bonusAttackUnitId: snapshot.bonusAttackUnitId,
+        pendingChallenge: snapshot.pendingChallenge,
+        privacyGate: snapshot.state.activePlayer === 1 && snapshot.screen === 'table' ? 1 : null,
+        savedAt: snapshot.savedAt,
+        hasSave: true,
+        saveError: false,
+      });
+      return true;
+    },
+    clearSaved: () => {
+      clearSaveSnapshot();
+      set({ savedAt: null, hasSave: false, saveError: false });
+    },
     setSeed: (seed) => set((s) => ({ setup: { ...s.setup, seed }, setupError: null })),
     setAttacker: (attacker) => set((s) => ({ setup: { ...s.setup, attacker } })),
     setPost1678: (post1678) => set((s) => ({ setup: { ...s.setup, post1678 } })),
@@ -519,11 +574,21 @@ export const useGameStore = create<GameStore>((set) => {
         ],
       };
 
-      set({ state, screen: 'table', setupError: null, ui: defaultUi(), campaign: { battle: 1, totalHonour: { 0: 0, 1: 0 }, history: [] }, pendingAttack: null, bonusAttackUnitId: null, pendingChallenge: null });
+      set({
+        state,
+        screen: 'table',
+        setupError: null,
+        ui: defaultUi(),
+        campaign: { battle: 1, totalHonour: { 0: 0, 1: 0 }, history: [] },
+        pendingAttack: null,
+        bonusAttackUnitId: null,
+        pendingChallenge: null,
+        privacyGate: state.activePlayer === 1 ? 1 : null,
+      });
       return true;
     },
 
-    backToSetup: () => set({ screen: 'setup', pendingAttack: null, bonusAttackUnitId: null, pendingChallenge: null }),
+    backToSetup: () => set({ screen: 'setup', pendingAttack: null, bonusAttackUnitId: null, pendingChallenge: null, privacyGate: null }),
 
     reset: (seed = 1) => {
       rng = new Rng(seed);
@@ -537,6 +602,7 @@ export const useGameStore = create<GameStore>((set) => {
         pendingAttack: null,
         bonusAttackUnitId: null,
         pendingChallenge: null,
+        privacyGate: null,
       });
     },
 
@@ -1142,6 +1208,7 @@ export const useGameStore = create<GameStore>((set) => {
           pendingAttack: null,
           bonusAttackUnitId: null,
           pendingChallenge: null,
+          privacyGate: nextPlayer === 1 ? 1 : null,
         };
       }),
 
@@ -1256,7 +1323,43 @@ export const useGameStore = create<GameStore>((set) => {
           pendingAttack: null,
           bonusAttackUnitId: null,
           pendingChallenge: null,
+          privacyGate: state.activePlayer === 1 ? 1 : null,
         };
       }),
   };
 });
+
+let lastSavedFingerprint: string | null = null;
+
+/** Записывает версионированное сохранение, не перезаписывая его при неизменном состоянии. */
+function writeSave(force = false): boolean {
+  const current = useGameStore.getState();
+  const snapshot = snapshotFromStore(current, rng.getState());
+  const fingerprint = JSON.stringify({ ...snapshot, savedAt: '' });
+  if (!force && fingerprint === lastSavedFingerprint) return true;
+  const ok = saveSnapshot(snapshot);
+  if (ok) {
+    lastSavedFingerprint = fingerprint;
+    useGameStore.setState({ savedAt: snapshot.savedAt, hasSave: true, saveError: false });
+  } else {
+    useGameStore.setState({ saveError: true });
+  }
+  return ok;
+}
+
+/** Подключает автосохранение и загружает язык/флаг наличия сохранения при старте приложения. */
+export function attachAutoSave(): () => void {
+  const restored = loadSnapshot();
+  const lang = loadSavedLang();
+  lastSavedFingerprint = restored ? JSON.stringify({ ...restored, savedAt: '' }) : null;
+  useGameStore.setState({
+    lang: lang ?? useGameStore.getState().lang,
+    hasSave: restored !== null,
+    savedAt: restored?.savedAt ?? null,
+  });
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  return useGameStore.subscribe(() => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => writeSave(), 400);
+  });
+}

@@ -10,6 +10,7 @@ import {
 } from '../engine';
 import type { CompanyEntry, Player, UnitType } from '../engine';
 import { translate, type Lang, type MessageKey } from '../i18n';
+import { translateText } from '../i18n/text';
 
 type Props = {
   lang: Lang;
@@ -114,7 +115,7 @@ export default function ArmyBuilder({
       ) : (
         <ul className="errors">
           {validation.errors.map((error) => (
-            <li key={error}>{error}</li>
+            <li key={error}>{translateText(error, lang)}</li>
           ))}
         </ul>
       )}

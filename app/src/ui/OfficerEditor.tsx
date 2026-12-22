@@ -1,6 +1,7 @@
 import { backgroundById, backgrounds, traits } from '../engine';
 import type { OfficerDraft, Player } from '../engine';
 import { translate, type Lang, type MessageKey } from '../i18n';
+import { translateText } from '../i18n/text';
 
 type Props = {
   lang: Lang;
@@ -46,7 +47,7 @@ export default function OfficerEditor({
           <option value="">— (Honour 10)</option>
           {backgrounds.map((background) => (
             <option key={background.id} value={background.id}>
-              {background.dice}: {background.name} ({background.honour})
+              {background.dice}: {background.name} ({background.honour}) — {translateText(background.effect, lang)}
             </option>
           ))}
         </select>
@@ -59,13 +60,13 @@ export default function OfficerEditor({
       <h3>{t('officer.traits')}</h3>
       <div className="traits">
         {traits.map((trait) => (
-          <label key={trait.id} title={trait.effect}>
+          <label key={trait.id} title={translateText(trait.effect, lang)}>
             <input
               type="checkbox"
               checked={draft.traits.includes(trait.id)}
               onChange={() => onToggleTrait(trait.id)}
             />
-            <span>{trait.dice}: {trait.name}</span>
+            <span>{trait.dice}: {trait.name} — {translateText(trait.effect, lang)}</span>
           </label>
         ))}
       </div>

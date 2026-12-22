@@ -70,7 +70,7 @@ export default function TerrainEditor({ lang, pieces, onAdd, onRemove }: Props) 
               checked={selected.includes(category)}
               onChange={() => toggleCategory(category)}
             />
-            <span>{category}</span>
+            <span>{t(`terrain.category.${category}` as MessageKey)}</span>
           </label>
         ))}
       </div>
@@ -82,7 +82,8 @@ export default function TerrainEditor({ lang, pieces, onAdd, onRemove }: Props) 
           {pieces.map((piece) => (
             <li key={piece.id}>
               <span>
-                {piece.shape.kind} — {piece.categories.join(', ') || '—'}
+                {t(piece.shape.kind === 'rect' ? 'terrain.rect' : 'terrain.circle')} —{' '}
+                {piece.categories.map((category) => t(`terrain.category.${category}` as MessageKey)).join(', ') || '—'}
               </span>
               <button type="button" onClick={() => onRemove(piece.id)}>
                 {t('terrain.remove')}

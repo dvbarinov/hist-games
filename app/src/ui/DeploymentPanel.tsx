@@ -1,6 +1,6 @@
 import { deploymentGroup, getProfile, instantiateCompany } from '../engine';
 import type { CompanyEntry, Player } from '../engine';
-import { translate, type Lang } from '../i18n';
+import { translate, type Lang, type MessageKey } from '../i18n';
 
 type Props = {
   lang: Lang;
@@ -10,11 +10,11 @@ type Props = {
   onAuto: () => void;
 };
 
-const rankName = {
-  foot: 'Foot',
-  horse: 'Horse',
-  skirmishers: 'Dragoons / Commanded Shot',
-} as const;
+const rankKey: Record<'foot' | 'horse' | 'skirmishers', MessageKey> = {
+  foot: 'deploy.rank.foot',
+  horse: 'deploy.rank.horse',
+  skirmishers: 'deploy.rank.skirmishers',
+};
 
 export default function DeploymentPanel({ lang, player, entries, positions, onAuto }: Props) {
   const units = instantiateCompany(entries, player, `preview-${player}`);
@@ -48,7 +48,7 @@ export default function DeploymentPanel({ lang, player, entries, positions, onAu
           return (
             <li key={`${row.entry.type}-${row.index}`}>
               <span>
-                <small>{rankName[row.rank]}</small> —{' '}
+                <small>{translate(lang, rankKey[row.rank])}</small> —{' '}
                 {row.entry.label ?? getProfile(row.entry.type).name}
               </span>
               <span>

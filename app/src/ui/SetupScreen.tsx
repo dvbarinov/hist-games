@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { companyPoints, validateCompany } from '../engine';
 import type { Player } from '../engine';
 import { translate, type Lang, type MessageKey } from '../i18n';
+import { translateText } from '../i18n/text';
 import { useGameStore } from '../store/gameStore';
 import ArmyBuilder from './ArmyBuilder';
 import DeploymentPanel from './DeploymentPanel';
@@ -12,10 +13,21 @@ import TerrainEditor from './TerrainEditor';
 
 const TOTAL_STEPS = 8;
 
+const STEP_HINTS: MessageKey[] = [
+  'setup.hint.seed',
+  'setup.hint.company',
+  'setup.hint.company',
+  'setup.hint.terrain',
+  'setup.hint.deploy',
+  'setup.hint.orders',
+  'setup.hint.orders',
+  'setup.hint.review',
+];
+
 export default function SetupScreen() {
   const store = useGameStore();
-  const { lang, setup, setupError } = store;
-  const t = (key: MessageKey) => translate(lang, key);
+  const { lang, setup, setupError, hasSave, savedAt } = store;
+  const t = (key: MessageKey, params?: Record<string, string | number>) => translate(lang, key, params);
   const [step, setStep] = useState(0);
   const [gate, setGate] = useState<Player | null>(null);
   const [pendingStep, setPendingStep] = useState<number | null>(null);
@@ -82,6 +94,24 @@ export default function SetupScreen() {
             {t('setup.post1678')}
           </label>
           <p className="note">{t('setup.missionNote')}</p>
+          {hasSave && (
+            <div className="save-row">
+              <p className="muted small">
+                {savedAt
+                  ? t('setup.savedAt', {
+                      time: new Date(savedAt).toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US'),
+                    })
+                  : t('common.saved')}
+              </p>
+              <button type="button" className="primary" onClick={() => store.loadSaved()}>
+                {t('common.continue')}
+              </button>
+              <button type="button" onClick={() => store.clearSaved()}>
+                {t('common.clearSave')}
+              </button>
+            </div>
+          )}
+          <p className="muted small">{t('setup.saveHint')}</p>
         </section>
       );
     }
@@ -166,12 +196,16 @@ export default function SetupScreen() {
                 {entries.length} · {companyPoints(entries)} / 24
               </span>
               <span className={validation.valid ? 'ok-text' : 'error-text'}>
-                {validation.valid ? '✓' : validation.errors.join('; ')}
+                {validation.valid ? '✓' : validation.errors.map((e) => translateText(e, lang)).join('; ')}
               </span>
             </div>
           );
         })}
-        {setupError && <p className="errors">{setupError}</p>}
+        {setupError && (
+          <p className="errors">
+            {t('setup.error')} {setupError.split('; ').map((part) => translateText(part, lang)).join('; ')}
+          </p>
+        )}
         <button type="button" className="primary" onClick={() => store.startGame()}>
           {t('setup.start')}
         </button>
@@ -191,9 +225,11 @@ export default function SetupScreen() {
           </select>
         </label>
         <div className="stepper">
-          {step + 1} / {TOTAL_STEPS}
+          {t('setup.step')} {step + 1} / {TOTAL_STEPS}
         </div>
       </header>
+
+      {gate === null && <p className="note setup-hint">{t(STEP_HINTS[step])}</p>}
 
       <div className="setup-body">{renderStep()}</div>
 

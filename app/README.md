@@ -1,31 +1,29 @@
-# The Pikeman’s Lament — цифровой стол
+# The Pikeman’s Lament — цифровой стол (миссия A: Gå På!)
 
-Hot-seat приложение по правилам *The Pikeman’s Lament*. Источник истины — `../ARCHITECTURE.md`.
+Hot-seat SPA для партии на 24 очка: Vite + React + TypeScript + Zustand + SVG, детерминированный `Rng`, без бэкенда.
 
-## Разработка
+## Команды
 
 ```bash
-npm install
-npm test
-npm run dev
-npm run build
+npm test          # vitest run (30 файлов / 138 тестов)
+npm run build     # tsc --noEmit && vite build
+npm run dev       # локальный сервер разработки
 ```
 
-M4+ добивки: M0–M4 + проверка дальности/LOS стрельбы, контакт для атаки,
-табличные double 1/6 (§13.9, doubleTable.json), Lucky Blow (-1),
-авто Retreat/Follow-up/Evade move с проверкой валидности и контактом только с целью,
-Wild Charge/Counter-charge с принудительной целью, автоматическим входом в контакт
-и немедленным разрешением Attack (провал Wild Charge — только Move, фаза не заканчивается),
-`impassable`-террейн блокирует перемещение, LOS учитывает polygon-террейн,
-авто-движение обходит препятствия через A* по сетке 0.5".
-Офицерский Lucky Blow по §13.3: дабл-1/Old Wound/Blessed, проверка до удаления моделей.
-Кампания на 2+ боя, honour, экран результата, история; послебоевое ранение 2d6,
-ранги по Honour и повышение с новыми трейтами.
-Ручная атака объявляется отдельно от разрешения: в окне реакций защитник может
-Evade или Counter-charge, после чего кнопка «Resolve declared Attack» завершает бой.
-Дабл-1 → 4 выдаёт отдельный бонусный Attack тому же юниту через то же окно реакций.
-M4 закрыта: панель Challenge (вызов 1 раз за игру, отказ с Morale и −1 Honour,
-Sly без Morale, дуэль 3d6 с Fencing Master/Duellist), тест Evade 7+ и отложенный
-Skirmish-урон `pendingEvadeCasualties` (§13.5, Morale/Lucky Blow в конце атаки).
-`npm test`: 26 файлов / 118 тестов, `npm run build` проходит. React/Vitest warnings
-в консоли тестов исходят из существующего setup.test и не ломают результат.
+## M5: приватность, подсказки, RU/EN, сохранение
+
+- **Privacy gate:** перед каждой фазой Player B (и при старте/загрузке, если активен Player B) стол вообще не рендерится — показывается полноэкранный экран «Передайте устройство игроку B» с переключателем языка. Также доступна кнопка «Передать устройство» в панели инструментов.
+- **Подсказки (`ui/HintsPanel.tsx`, `i18n/hints.ts`):** контекстные советы по текущей фазе, выделенному юниту, цели, окну реакций, вызову, бонусному Attack и блокирующим состояниям (Wavering, провал Wild Charge, `challengeIssuedThisPhase`, `activatedThisPhase`); раскрываемая шпаргалка из 15 разделов с локализованной таблицей даблов из `data/doubleTable.json`. Подсказки есть и на экране настройки.
+- **RU/EN:** полный паритет словарей `i18n/ru.ts` и `i18n/en.ts` (тип `en: Record<keyof typeof ru, string>` и тест совпадения ключей и плейсхолдеров), перевод данных и канонических сообщений движка/лога в `i18n/text.ts`, перевод правил юнита в инспекторе и ошибок валидации. Язык переключается на всех экранах и сохраняется отдельно (`pikemans-lament.lang`).
+- **Сохранение (`store/persistence.ts`):** версионированный снапшот (`SAVE_VERSION = 1`, ключ `pikemans-lament.save`) с автосохранением (debounce 400 мс), ручной кнопкой «Сохранить», экраном «Продолжить сохранённую партию» и «Удалить сохранение». Хранятся setup, состояние партии, UI, кампания, окна реакций/вызова и состояние `Rng` (продолжение бросков после загрузки). Несовместимые версии и битый JSON безопасно отклоняются.
+
+## Структура
+
+- `src/engine/` — правила миссии A, §13 `RULES_DECISIONS`, данные в `src/data/`
+- `src/store/gameStore.ts` — Zustand-стор, действия UI/boя, privacy gate, интеграция сохранений
+- `src/store/persistence.ts` — версионированное `localStorage`
+- `src/i18n/` — словари RU/EN, перевод сообщений движка и контекстные подсказки
+- `src/ui/` — SetupScreen, TableScreen, EndScreen, HintsPanel, PrivacyGate, PhaseStepper, UnitInspector и др.
+- `src/test/` — движок, store, i18n и сценарии
+
+Источник правил и принятых решений: `../ARCHITECTURE.md`.

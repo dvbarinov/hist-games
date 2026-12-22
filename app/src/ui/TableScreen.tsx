@@ -4,8 +4,12 @@ import RulerOverlay from '../components/RulerOverlay';
 import Token from '../components/Token';
 import ZoneOverlay from '../components/ZoneOverlay';
 import { canIssueChallenge, missionA, validateUnitPlacement } from '../engine';
+import { translate, type Lang, type MessageKey } from '../i18n';
+import { translateText } from '../i18n/text';
 import { useGameStore } from '../store/gameStore';
+import HintsPanel from './HintsPanel';
 import PhaseStepper from './PhaseStepper';
+import PrivacyGate from './PrivacyGate';
 import UnitInspector from './UnitInspector';
 
 type DragState = { unitId: string; modelId: string; pointerId: number } | null;
@@ -23,6 +27,15 @@ function svgPoint(svg: SVGSVGElement, clientX: number, clientY: number) {
 export default function TableScreen() {
   const state = useGameStore((s) => s.state);
   const ui = useGameStore((s) => s.ui);
+  const lang = useGameStore((s) => s.lang);
+  const campaign = useGameStore((s) => s.campaign);
+  const privacyGate = useGameStore((s) => s.privacyGate);
+  const savedAt = useGameStore((s) => s.savedAt);
+  const saveError = useGameStore((s) => s.saveError);
+  const setLang = useGameStore((s) => s.setLang);
+  const confirmPrivacyGate = useGameStore((s) => s.confirmPrivacyGate);
+  const requestPrivacyGate = useGameStore((s) => s.requestPrivacyGate);
+  const saveNow = useGameStore((s) => s.saveNow);
   const selectUnit = useGameStore((s) => s.selectUnit);
   const selectModel = useGameStore((s) => s.selectModel);
   const selectTarget = useGameStore((s) => s.selectTarget);
@@ -55,7 +68,6 @@ export default function TableScreen() {
   const endTurn = useGameStore((s) => s.endTurn);
   const checkEnd = useGameStore((s) => s.checkEnd);
   const endBattle = useGameStore((s) => s.endBattle);
-  const campaign = useGameStore((s) => s.campaign);
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [drag, setDrag] = useState<DragState>(null);
@@ -64,7 +76,28 @@ export default function TableScreen() {
   const [targetInCover, setTargetInCover] = useState(false);
   const [attackTerrain, setAttackTerrain] = useState<'open' | 'rough' | 'cover' | 'roughCover'>('open');
 
+  const t = (key: MessageKey, params?: Record<string, string | number>) => translate(lang, key, params);
   const { width, height } = missionA.table;
+
+  if (privacyGate !== null) {
+    return (
+      <main className="table-screen">
+        <PrivacyGate
+          lang={lang}
+          player={privacyGate}
+          variant="table"
+          turn={state.turn}
+          phase={state.phase}
+          onLang={setLang}
+          onConfirm={confirmPrivacyGate}
+        />
+      </main>
+    );
+  }
+
+  const unitName = (id: string) => state.units.find((u) => u.id === id)?.label
+    ?? state.units.find((u) => u.id === id)?.type
+    ?? id;
 
   const onSvgPointerMove = (event: PointerEvent<SVGSVGElement>) => {
     if (!drag || !svgRef.current) return;
@@ -115,21 +148,76 @@ export default function TableScreen() {
 
   const enemyUnits = state.units.filter((u) => u.player !== state.activePlayer && u.models.length > 0);
   const selectedUnit = state.units.find((u) => u.id === ui.selectedUnitId) ?? null;
+  const challengeCheck = canIssueChallenge(state, state.activePlayer);
 
   return (
     <main className="table-screen">
       <header className="table-header">
         <div>
-          <h1>The Pikeman's Lament - Mission A: Ga Pa!</h1>
-          <p className="muted">Turn {state.turn} · active player {state.activePlayer === 0 ? 'A' : 'B'} · Battle {campaign.battle} · Honour A:{campaign.totalHonour[0]} B:{campaign.totalHonour[1]}</p>
+          <h1>{t('table.headerTitle')}</h1>
+          <p className="muted">
+            {t('table.headerLine', {
+              turn: state.turn,
+              player: t(state.activePlayer === 0 ? 'setup.player0' : 'setup.player1'),
+              battle: campaign.battle,
+              honourA: campaign.totalHonour[0],
+              honourB: campaign.totalHonour[1],
+            })}
+          </p>
+          {(savedAt || saveError) && (
+            <p className={`muted small ${saveError ? 'error-text' : ''}`}>
+              {saveError
+                ? t('common.saveError')
+                : savedAt
+                  ? t('setup.savedAt', {
+                      time: new Date(savedAt).toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US'),
+                    })
+                  : ''}
+            </p>
+          )}
         </div>
         <div className="table-tools">
-          <button type="button" className={ui.gridOn ? 'active' : ''} onClick={toggleGrid}>Grid 1"</button>
-          <button type="button" className={ui.measureOn ? 'active' : ''} onClick={toggleMeasure}>Ruler</button>
-          <button type="button" onClick={endTurn}>End turn</button>
-          <button type="button" onClick={checkEnd}>Check end</button>
-          <button type="button" onClick={endBattle}>End battle</button>
-          <button type="button" onClick={backToSetup}>Setup</button>
+          <label className="field lang-field table-lang">
+            {t('lang.label')}
+            <select value={lang} onChange={(event) => setLang(event.target.value as Lang)}>
+              <option value="ru">RU</option>
+              <option value="en">EN</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            className={ui.gridOn ? 'active' : ''}
+            onClick={toggleGrid}
+            title={t('hints.rulerHint')}
+          >
+            {t('table.grid')}
+          </button>
+          <button
+            type="button"
+            className={ui.measureOn ? 'active' : ''}
+            onClick={toggleMeasure}
+            title={t('table.rulerMode')}
+          >
+            {t('table.ruler')}
+          </button>
+          <button type="button" onClick={saveNow} title={t('setup.saveHint')}>
+            {t('common.save')}
+          </button>
+          <button type="button" onClick={requestPrivacyGate} title={t('hints.gateHint')}>
+            {t('common.passDevice')}
+          </button>
+          <button type="button" onClick={endTurn} title={t('hints.phaseOrder')}>
+            {t('table.endTurn')}
+          </button>
+          <button type="button" onClick={checkEnd} title={t('hints.missionEnd')}>
+            {t('table.checkEnd')}
+          </button>
+          <button type="button" onClick={endBattle} title={t('hints.missionEnd')}>
+            {t('table.endBattle')}
+          </button>
+          <button type="button" onClick={backToSetup} title={t('table.back')}>
+            {t('table.setup')}
+          </button>
         </div>
       </header>
 
@@ -138,9 +226,11 @@ export default function TableScreen() {
       <div className="table-layout">
         <div className="table-board card">
           <div className="board-meta">
-            <span>4x3' (48x36")</span>
-            {rulerDistance !== null && <span>Distance: <strong>{rulerDistance.toFixed(2)}"</strong></span>}
-            {ui.measureOn && <span className="muted">Ruler mode: click two points</span>}
+            <span>{t('table.boardSize')}</span>
+            {rulerDistance !== null && (
+              <span>{t('table.distance', { distance: rulerDistance.toFixed(2) })}</span>
+            )}
+            {ui.measureOn && <span className="muted">{t('table.rulerMode')}</span>}
           </div>
           <svg
             ref={svgRef}
@@ -215,36 +305,57 @@ export default function TableScreen() {
         <div className="side-panel">
           <UnitInspector />
 
+          <HintsPanel
+            lang={lang}
+            ctx={{
+              state,
+              selectedUnitId: ui.selectedUnitId,
+              selectedTargetId: ui.selectedTargetId,
+              pendingAttack,
+              pendingChallenge,
+              bonusAttackUnitId,
+            }}
+          />
+
           <section className="card">
-            <h2>Challenge</h2>
-            <p className="muted small">Issue once per game at the start of your activation phase if officer units are within 12" and your unit is not Wavering. The challenging officer's unit takes no Wild Charge or ordered activation this phase.</p>
+            <h2>{t('table.challenge')}</h2>
+            <p className="muted small">{t('table.challengeRule')}</p>
             {pendingChallenge ? (
               <>
-                <p><strong>Officer {pendingChallenge.challenger === 0 ? 'A' : 'B'} challenges Officer {pendingChallenge.challenger === 0 ? 'B' : 'A'}.</strong> Accept duel or refuse (−1 Honour + Morale tests unless Sly)?</p>
+                <p>
+                  <strong>
+                    {t('table.challengePrompt', {
+                      challenger: pendingChallenge.challenger === 0 ? 'A' : 'B',
+                      defender: pendingChallenge.challenger === 0 ? 'B' : 'A',
+                    })}
+                  </strong>
+                </p>
                 <div className="button-row wrap">
-                  <button type="button" onClick={acceptChallengeAction}>Accept duel</button>
-                  <button type="button" onClick={refuseChallengeAction}>Refuse challenge</button>
+                  <button type="button" onClick={acceptChallengeAction}>{t('table.acceptDuel')}</button>
+                  <button type="button" onClick={refuseChallengeAction}>{t('table.refuseChallenge')}</button>
                 </div>
               </>
             ) : (
               <button
                 type="button"
                 onClick={issueChallenge}
-                disabled={!canIssueChallenge(state, state.activePlayer).ok}
-                title={canIssueChallenge(state, state.activePlayer).reason}
+                disabled={!challengeCheck.ok}
+                title={translateText(challengeCheck.reason, lang)}
               >
-                Issue Challenge
+                {t('table.issueChallenge')}
               </button>
             )}
           </section>
 
           <section className="card">
-            <h2>Combat</h2>
-            <p className="muted">Active: {selectedUnit ? (selectedUnit.label ?? selectedUnit.type) : 'none'}</p>
+            <h2>{t('table.combat')}</h2>
+            <p className="muted">
+              {t('table.activeUnit', { unit: selectedUnit ? (selectedUnit.label ?? selectedUnit.type) : t('common.none') })}
+            </p>
             <div className="field">
-              <label>Target</label>
+              <label>{t('table.target')}</label>
               <select value={ui.selectedTargetId ?? ''} onChange={(e) => selectTarget(e.target.value || null)}>
-                <option value="">(none)</option>
+                <option value="">{t('table.noTarget')}</option>
                 {enemyUnits.map((u) => (
                   <option key={u.id} value={u.id}>{u.label ?? u.type} ({u.models.length})</option>
                 ))}
@@ -252,71 +363,120 @@ export default function TableScreen() {
             </div>
 
             <div className="button-row wrap">
-              <button type="button" onClick={() => attemptActivation('move')}>Test Move</button>
-              <button type="button" onClick={() => attemptActivation('shoot')}>Test Shoot</button>
-              <button type="button" onClick={() => attemptActivation('attack')}>Test Attack</button>
+              <button type="button" onClick={() => attemptActivation('move')} title={t('rules.activationBody')}>{t('table.testMove')}</button>
+              <button type="button" onClick={() => attemptActivation('shoot')} title={t('rules.shootBody')}>{t('table.testShoot')}</button>
+              <button type="button" onClick={() => attemptActivation('attack')} title={t('rules.attackBody')}>{t('table.testAttack')}</button>
             </div>
 
             <div className="options-row">
-              <label><input type="checkbox" checked={longRange} onChange={(e) => setLongRange(e.target.checked)} /> Long range (-1)</label>
-              <label><input type="checkbox" checked={targetInCover} onChange={(e) => setTargetInCover(e.target.checked)} /> Target in cover</label>
+              <label>
+                <input type="checkbox" checked={longRange} onChange={(e) => setLongRange(e.target.checked)} />
+                {t('table.longRange')}
+              </label>
+              <label>
+                <input type="checkbox" checked={targetInCover} onChange={(e) => setTargetInCover(e.target.checked)} />
+                {t('table.targetInCover')}
+              </label>
             </div>
 
             <div className="field">
-              <label>Attack terrain</label>
-              <select value={attackTerrain} onChange={(e) => setAttackTerrain(e.target.value as any)}>
-                <option value="open">Open</option>
-                <option value="rough">Rough (A/D 5+, Stamina 2)</option>
-                <option value="cover">Cover (+1 stamina)</option>
-                <option value="roughCover">Rough+Cover</option>
+              <label>{t('table.attackTerrain')}</label>
+              <select value={attackTerrain} onChange={(e) => setAttackTerrain(e.target.value as 'open' | 'rough' | 'cover' | 'roughCover')}>
+                <option value="open">{t('table.terrain.open')}</option>
+                <option value="rough">{t('table.terrain.rough')}</option>
+                <option value="cover">{t('table.terrain.cover')}</option>
+                <option value="roughCover">{t('table.terrain.roughCover')}</option>
               </select>
             </div>
 
             {bonusAttackUnitId && !pendingAttack && (
               <p className="muted small">
-                <strong>Double 1 → 4: Attack!</strong> Bonus order pending for <strong>{bonusAttackUnitId}</strong> — select an enemy target, then declare the bonus Attack. The phase ends after it.
+                {t('table.bonusAttack', { unit: unitName(bonusAttackUnitId) })}
               </p>
             )}
 
             {pendingAttack && (
               <p className="muted small">
-                {pendingAttack.bonus && <strong>Bonus Attack. </strong>}
-                Reaction window: <strong>{pendingAttack.defenderId}</strong> may Evade or Counter-charge before the declared Attack is resolved.
-                {pendingAttack.evadeDeclared && ' Evade declared.'}
-                {pendingAttack.counterDeclared && ' Counter-charge declared.'}
+                {pendingAttack.bonus && <strong>{t('table.bonusTag')}</strong>}
+                {t('table.reactionWindow', { defender: unitName(pendingAttack.defenderId) })}
+                {pendingAttack.evadeDeclared && t('table.evadeDeclared')}
+                {pendingAttack.counterDeclared && t('table.counterDeclared')}
               </p>
             )}
 
             <div className="button-row wrap">
-              <button type="button" onClick={() => doShoot({ longRange, targetInCover })}>Resolve Shoot</button>
-              <button type="button" onClick={() => doAttack({ terrain: attackTerrain })} disabled={!!pendingAttack}>{bonusAttackUnitId ? 'Declare bonus Attack' : 'Declare Attack'}</button>
-              {pendingAttack && <button type="button" onClick={resolvePendingAttack}>Resolve declared Attack</button>}
-              {pendingAttack && <button type="button" onClick={cancelAttack}>Cancel Attack</button>}
-              <button type="button" onClick={doRally}>Rally</button>
-              <button type="button" onClick={endActivation}>End activation</button>
+              <button type="button" onClick={() => doShoot({ longRange, targetInCover })} title={t('rules.shootBody')}>
+                {t('table.resolveShoot')}
+              </button>
+              <button
+                type="button"
+                onClick={() => doAttack({ terrain: attackTerrain })}
+                disabled={!!pendingAttack}
+                title={t('rules.attackBody')}
+              >
+                {bonusAttackUnitId ? t('table.declareBonusAttack') : t('table.declareAttack')}
+              </button>
+              {pendingAttack && (
+                <button type="button" onClick={resolvePendingAttack} title={t('hints.pendingAttack')}>
+                  {t('table.resolveAttack')}
+                </button>
+              )}
+              {pendingAttack && (
+                <button type="button" onClick={cancelAttack}>
+                  {t('table.cancelAttack')}
+                </button>
+              )}
+              <button type="button" onClick={doRally} title={t('rules.moraleBody')}>{t('table.rally')}</button>
+              <button type="button" onClick={endActivation}>{t('table.endActivation')}</button>
             </div>
 
             <div className="button-row wrap">
-              <button type="button" onClick={doWildCharge} disabled={!!pendingAttack}>Wild Charge</button>
-              <button type="button" onClick={doCounterCharge}>Counter-charge{pendingAttack ? ` (defender ${pendingAttack.defenderId})` : ''}</button>
-              <button type="button" onClick={doEvade}>Evade{pendingAttack ? ` (defender ${pendingAttack.defenderId})` : ''}</button>
-              <button type="button" onClick={doLuckyBlow}>Lucky Blow (-1)</button>
+              <button type="button" onClick={doWildCharge} disabled={!!pendingAttack} title={t('rules.wildChargeBody')}>
+                {t('table.wildCharge')}
+              </button>
+              <button type="button" onClick={doCounterCharge} title={t('rules.reactionsBody')}>
+                {t('table.counterCharge', {
+                  defender: pendingAttack
+                    ? t('table.defenderSuffix', { defender: unitName(pendingAttack.defenderId) })
+                    : '',
+                })}
+              </button>
+              <button type="button" onClick={doEvade} title={t('rules.reactionsBody')}>
+                {t('table.evade', {
+                  defender: pendingAttack
+                    ? t('table.defenderSuffix', { defender: unitName(pendingAttack.defenderId) })
+                    : '',
+                })}
+              </button>
+              <button type="button" onClick={doLuckyBlow} title={t('rules.moraleBody')}>
+                {t('table.luckyBlow')}
+              </button>
             </div>
             <div className="button-row wrap">
-              <button type="button" onClick={autoRetreat}>Retreat 3"</button>
-              <button type="button" onClick={autoFollowUp}>Follow-up 3"</button>
-              <button type="button" onClick={autoEvadeMove}>Evade move</button>
+              <button type="button" onClick={autoRetreat}>{t('table.retreat')}</button>
+              <button type="button" onClick={autoFollowUp}>{t('table.followUp')}</button>
+              <button type="button" onClick={autoEvadeMove}>{t('table.evadeMove')}</button>
             </div>
-            <p className="muted small">Tip: Shift+click a model to set target. Declare Attack opens a reaction window; the defender may Evade or Counter-charge, then Resolve declared Attack finishes the combat. Wild Charge forces the nearest enemy, moves into contact and resolves Attack automatically; a failed test allows only Move. Double 1 → 4 grants one bonus Attack order to the same unit. One Attack per activation.</p>
+            <p className="muted small">{t('table.combatTip')}</p>
           </section>
 
           <section className="card">
-            <h2>Log</h2>
-            <ul className="log-list">
-              {state.log.slice(-10).map((entry, index) => (
-                <li key={`${entry.turn}-${index}-${entry.kind}`}>T{entry.turn} [{entry.kind}] {entry.result}</li>
-              ))}
-            </ul>
+            <h2>{t('table.log')}</h2>
+            {state.log.length === 0 ? (
+              <p className="muted">{t('table.logEmpty')}</p>
+            ) : (
+              <ul className="log-list">
+                {state.log.slice(-10).map((entry, index) => (
+                  <li key={`${entry.turn}-${index}-${entry.kind}`}>
+                    {t('table.logEntry', {
+                      turn: entry.turn,
+                      kind: t(`table.logKind.${entry.kind}` as MessageKey),
+                      result: translateText(entry.result, lang),
+                    })}
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         </div>
       </div>
