@@ -60,6 +60,8 @@ export type Unit = {
   wildChargeFailedThisPhase?: boolean;
   /** Один Attack на фазу/активацию; ставится и при авто-атаке после рывка. */
   attackResolvedThisPhase?: boolean;
+  /** Офицер объявил вызов: его юнит не делает Wild Charge / Ordered activation в этой фазе. */
+  challengeIssuedThisPhase?: boolean;
   cumulativeCasualties: number;
   pendingEvadeCasualties?: number;
   fireArcDegrees?: number;

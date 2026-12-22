@@ -10,8 +10,10 @@ import type { OfficerCasualtyCheck } from './hazard';
 export type AttackResult = {
   attackHits: number;
   defenceHits: number;
+  /** Потери атакующего, включая Skirmish-урон при Evade (§13.5). */
   attackerCasualties: number;
   defenderCasualties: number;
+  evadeCasualties: number;
   attackerWon: boolean;
   defenderRouted: boolean;
   attackerFollowUp: boolean;
@@ -66,25 +68,34 @@ export function resolveAttack(
   const attackerStamina = (rough ? 2 : attackerProfile.stamina) + (cover ? 1 : 0);
 
   const attackerCasualtiesDealt = casualtiesFromHits(attackHits, defenderStamina).casualties;
-  const defenderCasualtiesDealt = casualtiesFromHits(defenceHits, attackerStamina).casualties;
+  const defenderCasualtiesDealtMain = casualtiesFromHits(defenceHits, attackerStamina).casualties;
+  // §13.5: Skirmish-урон при Evade накапливается и применяется в конце Attack.
+  const evadeCasualties = attacker.pendingEvadeCasualties ?? 0;
+  const defenderCasualtiesDealt = defenderCasualtiesDealtMain + evadeCasualties;
 
   // §13.3: Lucky Blow officer checks happen before models are removed.
   const defenderOfficer = officerLuckyBlowCheck(state, defenderId, attackerCasualtiesDealt, rng);
   let next = defenderOfficer.state;
-  const attackerOfficer = officerLuckyBlowCheck(next, attackerId, defenderCasualtiesDealt, rng);
+  const attackerOfficer = officerLuckyBlowCheck(next, attackerId, defenderCasualtiesDealtMain, rng);
   next = attackerOfficer.state;
+  // Pending Evade casualties also trigger Lucky Blow at end of attack.
+  const evadeOfficer = evadeCasualties > 0
+    ? officerLuckyBlowCheck(next, attackerId, evadeCasualties, rng)
+    : { state: next, checks: [], normalCasualties: 0, officerKilled: false };
+  next = evadeOfficer.state;
   next = removeCasualties(next, defenderId, defenderOfficer.normalCasualties);
-  next = removeCasualties(next, attackerId, attackerOfficer.normalCasualties);
+  next = removeCasualties(next, attackerId, attackerOfficer.normalCasualties + evadeOfficer.normalCasualties);
 
   // Winner: attacker wins only if inflicted more casualties; equal or less => defender wins (attacker retreats)
   const attackerWon = attackerCasualtiesDealt > defenderCasualtiesDealt;
 
-  // Mark attacker as activated
+  // Mark attacker as activated and clear pending evade casualties.
   next = {
     ...next,
-    units: next.units.map((unit) =>
-      unit.id === attackerId ? { ...unit, activatedThisPhase: true } : unit,
-    ),
+    units: next.units.map((unit) => {
+      if (unit.id === attackerId) return { ...unit, activatedThisPhase: true, pendingEvadeCasualties: 0 };
+      return unit;
+    }),
   };
 
   const attackerSurvives = (next.units.find((u) => u.id === attackerId)?.models.length ?? 0) > 0;
@@ -93,10 +104,11 @@ export function resolveAttack(
     defenceHits,
     attackerCasualties: defenderCasualtiesDealt,
     defenderCasualties: attackerCasualtiesDealt,
+    evadeCasualties,
     attackerWon,
     defenderRouted: (next.units.find((u) => u.id === defenderId)?.models.length ?? 0) === 0,
     attackerFollowUp: attackerWon && attackerSurvives && mustFollowUp(attacker),
-    officerChecks: [...defenderOfficer.checks, ...attackerOfficer.checks],
+    officerChecks: [...defenderOfficer.checks, ...attackerOfficer.checks, ...evadeOfficer.checks],
   };
 
   return { state: next, result };

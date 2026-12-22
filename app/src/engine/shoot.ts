@@ -1,4 +1,4 @@
-import { getProfile } from './company';
+import { getProfile, getUpgrade } from './company';
 import { casualtiesFromHits, removeCasualties, unitById } from './combat';
 import { countHits, rollD6 } from './dice';
 import { edgeDistance, hasLineOfSight } from './geometry';
@@ -104,4 +104,25 @@ export function shootRangeCheck(state: GameState, shooterId: string, targetId: s
   if (distance > range) return { ok: false, reason: 'Target out of range (' + distance.toFixed(1) + '" > ' + range + '")', distance };
   if (!hasLineOfSight(state, shooter, target)) return { ok: false, reason: 'No line of sight (blocked by terrain)', distance };
   return { ok: true, reason: 'In range', distance };
+}
+
+/** §13.5: Skirmish-урон при Evade. Потери откладываются до конца Attack. */
+export function rollEvadeSkirmish(
+  state: GameState,
+  evaderId: string,
+  targetId: string,
+  rng: Rng,
+): { hits: number; casualties: number; dice: number[]; diceRolled: number; eligible: boolean } {
+  const evader = unitById(state, evaderId);
+  const target = unitById(state, targetId);
+  const evaderProfile = getProfile(evader.type);
+  const targetProfile = getProfile(target.type);
+  if (evaderProfile.shootValue === null || !evaderProfile.specialRules.some((r) => r.toLowerCase().includes('skirmish'))) {
+    return { hits: 0, casualties: 0, dice: [], diceRolled: 0, eligible: false };
+  }
+  const veteran = evader.upgrades.some((id) => getUpgrade(id)?.effects?.removeSkirmishPenalty);
+  const dice = rollD6(rng, evader.models.length);
+  const hits = countHits(dice, evaderProfile.shootValue, veteran ? 0 : -1);
+  const { casualties } = casualtiesFromHits(hits, targetProfile.stamina);
+  return { hits, casualties, dice, diceRolled: dice.length, eligible: true };
 }

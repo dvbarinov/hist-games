@@ -9,8 +9,10 @@ import {
   applyRally,
   autoDeployUnits,
   applyLuckyBlow,
+  acceptChallenge,
   canCounterCharge,
   canEvade,
+  canIssueChallenge,
   checkMissionAEnd,
   createInitialGameState,
   createOfficer,
@@ -28,13 +30,17 @@ import {
   officerUnitDestroyed,
   orderedActivation,
   rallyTest,
+  removeCasualties,
+  refuseChallenge,
   resolveAttack,
   attackContactCheck,
   resolveShoot,
+  rollEvadeSkirmish,
   rollOfficerDraft,
   rollOfficerInjury,
   sampleCompanies,
   shootRangeCheck,
+  test2d6,
   validateCompany,
   wildChargeRequired,
   wildChargeTest,
@@ -107,13 +113,14 @@ function resolveAttackFlow(
     const { state: afterAttack, result } = resolveAttack(state, attackerId, defenderId, roll, options);
     let next = afterAttack;
     const followUp = result.attackerFollowUp ? ' FOLLOW-UP required!' : '';
+    const evadeNote = result.evadeCasualties > 0 ? ` Evade skirmish +${result.evadeCasualties} to attacker.` : '';
     const logs: ReturnType<typeof makeLogEntry>[] = [
       makeLogEntry({
         turn: next.turn,
         phase: next.phase,
         kind: 'attack',
         unitId: attackerId,
-        result: `Attack: A hits ${result.attackHits} (cas ${result.defenderCasualties}), D hits ${result.defenceHits} (cas ${result.attackerCasualties}), ${result.attackerWon ? 'attacker wins' : 'defender wins/tie'}.${followUp}`,
+        result: `Attack: A hits ${result.attackHits} (cas ${result.defenderCasualties}), D hits ${result.defenceHits} (cas ${result.attackerCasualties})${evadeNote}, ${result.attackerWon ? 'attacker wins' : 'defender wins/tie'}.${followUp}`,
       }),
     ];
     logs.push(...officerCasualtyLogs(next, result.officerChecks ?? []));
@@ -157,6 +164,38 @@ function resolveAttackFlow(
   }
 }
 
+/** §13.5: отложенный Skirmish-урон при Evade разрешается в конце Attack, даже если контакт потерян. */
+function applyPendingEvadeCasualties(
+  state: GameState,
+  unitId: string,
+  logs: ReturnType<typeof makeLogEntry>[],
+): GameState {
+  const count = state.units.find((u) => u.id === unitId)?.pendingEvadeCasualties ?? 0;
+  if (count <= 0) return state;
+  const officer = officerLuckyBlowCheck(state, unitId, count, rng);
+  let next = removeCasualties(officer.state, unitId, officer.normalCasualties);
+  next = {
+    ...next,
+    units: next.units.map((u) => (u.id === unitId ? { ...u, pendingEvadeCasualties: 0 } : u)),
+  };
+  logs.push(...officerCasualtyLogs(next, officer.checks));
+  if (next.units.some((u) => u.id === unitId && u.models.length > 0)) {
+    const outcome = moraleTest(next, unitId, rng);
+    next = applyMoraleOutcome(next, unitId, outcome);
+    logs.push(makeLogEntry({
+      turn: next.turn,
+      phase: next.phase,
+      kind: 'morale',
+      unitId,
+      dice: outcome.dice,
+      total: outcome.score,
+      target: outcome.target,
+      result: `Morale(evade skirmish): ${outcome.outcome}`,
+    }));
+  }
+  return next;
+}
+
 function officerCasualtyLogs(state: GameState, checks: OfficerCasualtyCheck[]): ReturnType<typeof makeLogEntry>[] {
   return checks.map((check) => makeLogEntry({
     turn: state.turn,
@@ -194,6 +233,8 @@ export type PendingAttack = {
   bonus?: boolean;
 };
 
+export type PendingChallenge = { challenger: Player } | null;
+
 export type GameStore = {
   screen: Screen;
   lang: Lang;
@@ -205,6 +246,7 @@ export type GameStore = {
   pendingAttack: PendingAttack | null;
   /** Дабл-1 → 4: один дополнительный Attack для этого юнита. */
   bonusAttackUnitId: string | null;
+  pendingChallenge: PendingChallenge;
 
   setLang: (lang: Lang) => void;
   setSeed: (seed: number) => void;
@@ -247,6 +289,9 @@ export type GameStore = {
   doAttack: (options?: { terrain?: 'open' | 'rough' | 'cover' | 'roughCover' }) => void;
   resolvePendingAttack: () => void;
   cancelAttack: () => void;
+  issueChallenge: () => void;
+  acceptChallengeAction: () => void;
+  refuseChallengeAction: () => void;
   doRally: () => void;
   doWildCharge: () => void;
   doCounterCharge: () => void;
@@ -284,6 +329,7 @@ export const useGameStore = create<GameStore>((set) => {
     campaign: { battle: 1, totalHonour: { 0: 0, 1: 0 }, history: [] },
     pendingAttack: null,
     bonusAttackUnitId: null,
+    pendingChallenge: null,
 
     setLang: (lang) => set({ lang }),
     setSeed: (seed) => set((s) => ({ setup: { ...s.setup, seed }, setupError: null })),
@@ -473,11 +519,11 @@ export const useGameStore = create<GameStore>((set) => {
         ],
       };
 
-      set({ state, screen: 'table', setupError: null, ui: defaultUi(), campaign: { battle: 1, totalHonour: { 0: 0, 1: 0 }, history: [] }, pendingAttack: null, bonusAttackUnitId: null });
+      set({ state, screen: 'table', setupError: null, ui: defaultUi(), campaign: { battle: 1, totalHonour: { 0: 0, 1: 0 }, history: [] }, pendingAttack: null, bonusAttackUnitId: null, pendingChallenge: null });
       return true;
     },
 
-    backToSetup: () => set({ screen: 'setup', pendingAttack: null, bonusAttackUnitId: null }),
+    backToSetup: () => set({ screen: 'setup', pendingAttack: null, bonusAttackUnitId: null, pendingChallenge: null }),
 
     reset: (seed = 1) => {
       rng = new Rng(seed);
@@ -490,6 +536,7 @@ export const useGameStore = create<GameStore>((set) => {
         campaign: { battle: 1, totalHonour: { 0: 0, 1: 0 }, history: [] },
         pendingAttack: null,
         bonusAttackUnitId: null,
+        pendingChallenge: null,
       });
     },
 
@@ -536,6 +583,14 @@ export const useGameStore = create<GameStore>((set) => {
             state: {
               ...s.state,
               log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: 'Wavering unit cannot be ordered (Rally only)' })],
+            },
+          };
+        }
+        if (unit.challengeIssuedThisPhase) {
+          return {
+            state: {
+              ...s.state,
+              log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: 'Officer issued a challenge: unit cannot receive orders this phase' })],
             },
           };
         }
@@ -678,6 +733,11 @@ export const useGameStore = create<GameStore>((set) => {
           if (!contact.ok) {
             nextState = markActivated(nextState, pending.attackerId);
             logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'attack', unitId: pending.attackerId, result: `Evade: target out of contact (${contact.reason}) — attack fizzles` }));
+            const pendingCasualties = nextState.units.find((u) => u.id === pending.attackerId)?.pendingEvadeCasualties ?? 0;
+            if (pendingCasualties > 0) {
+              logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'shoot', unitId: pending.attackerId, result: `Evade skirmish +${pendingCasualties} to attacker (resolved at end of Attack)` }));
+            }
+            nextState = applyPendingEvadeCasualties(nextState, pending.attackerId, logs);
             if (consumeBonus) logs.push(makeLogEntry({ turn: nextState.turn, phase: nextState.phase, kind: 'event', unitId: pending.attackerId, result: 'Double 1 → 4: bonus Attack order consumed, phase ends' }));
             return { state: { ...nextState, log: [...nextState.log, ...logs] }, pendingAttack: null, bonusAttackUnitId };
           }
@@ -727,6 +787,44 @@ export const useGameStore = create<GameStore>((set) => {
           }
         : s),
 
+    issueChallenge: () =>
+      set((s) => {
+        const player = s.state.activePlayer;
+        const check = canIssueChallenge(s.state, player);
+        if (!check.ok) {
+          return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'event', result: `Challenge unavailable: ${check.reason}` })] } };
+        }
+        const officerUnitId = s.state.officers[player].unitId;
+        const nextState: GameState = {
+          ...s.state,
+          units: s.state.units.map((u) => (u.id === officerUnitId ? { ...u, challengeIssuedThisPhase: true } : u)),
+          log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'event', result: `Officer ${player === 0 ? 'A' : 'B'} issues a Challenge — accept or refuse` })],
+        };
+        return { state: nextState, pendingChallenge: { challenger: player } };
+      }),
+
+    acceptChallengeAction: () =>
+      set((s) => {
+        if (!s.pendingChallenge) return s;
+        const outcome = acceptChallenge(s.state, s.pendingChallenge.challenger, rng);
+        const logs = outcome.logs.map((result) => makeLogEntry({ turn: outcome.state.turn, phase: outcome.state.phase, kind: 'event', result }));
+        return {
+          state: { ...outcome.state, log: [...outcome.state.log, ...logs] },
+          pendingChallenge: null,
+        };
+      }),
+
+    refuseChallengeAction: () =>
+      set((s) => {
+        if (!s.pendingChallenge) return s;
+        const outcome = refuseChallenge(s.state, s.pendingChallenge.challenger, rng);
+        const logs = outcome.logs.map((result) => makeLogEntry({ turn: outcome.state.turn, phase: outcome.state.phase, kind: 'event', result }));
+        return {
+          state: { ...outcome.state, log: [...outcome.state.log, ...logs] },
+          pendingChallenge: null,
+        };
+      }),
+
     doRally: () =>
       set((s) => {
         const unitId = s.ui.selectedUnitId;
@@ -752,6 +850,9 @@ export const useGameStore = create<GameStore>((set) => {
         if (!unit) return s;
         if (s.bonusAttackUnitId) {
           return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: `Double 1 → Attack! bonus order is pending for ${s.bonusAttackUnitId}` })] } };
+        }
+        if (unit.challengeIssuedThisPhase) {
+          return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: 'Officer issued a challenge: unit cannot Wild Charge this phase' })] } };
         }
         if (unit.wildChargeTestedThisPhase) {
           return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'activation', unitId, result: 'Wild Charge: already tested this phase' })] } };
@@ -891,34 +992,80 @@ export const useGameStore = create<GameStore>((set) => {
         if (pending?.counterDeclared) {
           return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'move', unitId, result: 'Evade: Counter-charge already declared for this attack' })] } };
         }
-        if (!canEvade(unit)) {
+        if (!canEvade(unit) || unit.wavering) {
           return { state: { ...s.state, log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'move', unitId, result: 'Evade: unit cannot evade' })] } };
         }
         const fromId = pending ? pending.attackerId : s.ui.selectedTargetId;
         if (!fromId) return s;
+        if (pending) {
+          const evadeTest = test2d6(rng, 7);
+          if (!evadeTest.success) {
+            return {
+              state: {
+                ...s.state,
+                log: [...s.state.log, makeLogEntry({
+                  turn: s.state.turn,
+                  phase: s.state.phase,
+                  kind: 'move',
+                  unitId,
+                  dice: evadeTest.dice,
+                  total: evadeTest.total,
+                  target: 7,
+                  result: `Evade: FAIL (${evadeTest.dice.join('+')}=${evadeTest.total} vs 7+) — stands and awaits attack`,
+                })],
+              },
+              pendingAttack: { ...pending, evadeDeclared: false },
+              ui: { ...s.ui, selectedTargetId: fromId },
+            };
+          }
+        }
         const inches = Math.max(1, Math.floor(getProfile(unit.type).maxMovement / 2));
         const before = unit.models[0];
-        const moved = moveUnitAwayFrom(s.state, unitId, fromId, inches, {});
-        const after = moved.units.find((u) => u.id === unitId)?.models[0];
+        let nextState = moveUnitAwayFrom(s.state, unitId, fromId, inches, {});
+        const after = nextState.units.find((u) => u.id === unitId)?.models[0];
         const actuallyMoved = !!before && !!after && (before.x !== after.x || before.y !== after.y);
         const logs = [makeLogEntry({
-          turn: moved.turn,
-          phase: moved.phase,
+          turn: nextState.turn,
+          phase: nextState.phase,
           kind: 'move',
           unitId,
           result: actuallyMoved
             ? `Evade declared: moved up to ${inches}" away${pending ? ' — resolve Attack to check contact' : '; attacker may redirect if eligible'}`
             : 'Evade declared: no legal path, unit remains in place',
         })];
+
+        // §13.5: Skirmish-урон при Evade откладывается до конца Attack.
+        if (pending && actuallyMoved) {
+          const skirmish = rollEvadeSkirmish(nextState, unitId, pending.attackerId, rng);
+          if (skirmish.eligible) {
+            nextState = {
+              ...nextState,
+              units: nextState.units.map((u) =>
+                u.id === pending.attackerId
+                  ? { ...u, pendingEvadeCasualties: (u.pendingEvadeCasualties ?? 0) + skirmish.casualties }
+                  : u,
+              ),
+            };
+            logs.push(makeLogEntry({
+              turn: nextState.turn,
+              phase: nextState.phase,
+              kind: 'shoot',
+              unitId,
+              dice: skirmish.dice,
+              result: `Evade Skirmish: ${skirmish.hits} hits, ${skirmish.casualties} casualties pending against ${pending.attackerId} (resolved at end of Attack)`,
+            }));
+          }
+        }
+
         if (pending) {
           return {
-            state: { ...moved, log: [...moved.log, ...logs] },
+            state: { ...nextState, log: [...nextState.log, ...logs] },
             pendingAttack: { ...pending, evadeDeclared: actuallyMoved },
             ui: { ...s.ui, selectedTargetId: fromId },
           };
         }
-        const nextState = markActivated(moved, unitId);
-        return { state: { ...nextState, log: [...nextState.log, ...logs] } };
+        const finalState = markActivated(nextState, unitId);
+        return { state: { ...finalState, log: [...finalState.log, ...logs] } };
       }),
 
     doLuckyBlow: () =>
@@ -980,7 +1127,7 @@ export const useGameStore = create<GameStore>((set) => {
             ...s.state,
             activePlayer: nextPlayer,
             turn: nextTurn,
-            phase: 'ordered',
+            phase: 'challenge',
             units: s.state.units.map((u) => ({
               ...u,
               activatedThisPhase: false,
@@ -988,11 +1135,13 @@ export const useGameStore = create<GameStore>((set) => {
               wildChargeTestedThisPhase: false,
               wildChargeFailedThisPhase: false,
               attackResolvedThisPhase: false,
+              challengeIssuedThisPhase: false,
             })),
             log: [...s.state.log, makeLogEntry({ turn: s.state.turn, phase: s.state.phase, kind: 'event', result: `End turn. Active -> Player ${nextPlayer === 0 ? 'A' : 'B'}` })],
           },
           pendingAttack: null,
           bonusAttackUnitId: null,
+          pendingChallenge: null,
         };
       }),
 
@@ -1106,6 +1255,7 @@ export const useGameStore = create<GameStore>((set) => {
           campaign: { ...s.campaign, battle: s.campaign.battle + 1 },
           pendingAttack: null,
           bonusAttackUnitId: null,
+          pendingChallenge: null,
         };
       }),
   };

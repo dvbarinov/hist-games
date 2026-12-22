@@ -3,7 +3,7 @@ import type { MouseEvent, PointerEvent } from 'react';
 import RulerOverlay from '../components/RulerOverlay';
 import Token from '../components/Token';
 import ZoneOverlay from '../components/ZoneOverlay';
-import { missionA, validateUnitPlacement } from '../engine';
+import { canIssueChallenge, missionA, validateUnitPlacement } from '../engine';
 import { useGameStore } from '../store/gameStore';
 import PhaseStepper from './PhaseStepper';
 import UnitInspector from './UnitInspector';
@@ -39,6 +39,10 @@ export default function TableScreen() {
   const bonusAttackUnitId = useGameStore((s) => s.bonusAttackUnitId);
   const resolvePendingAttack = useGameStore((s) => s.resolvePendingAttack);
   const cancelAttack = useGameStore((s) => s.cancelAttack);
+  const pendingChallenge = useGameStore((s) => s.pendingChallenge);
+  const issueChallenge = useGameStore((s) => s.issueChallenge);
+  const acceptChallengeAction = useGameStore((s) => s.acceptChallengeAction);
+  const refuseChallengeAction = useGameStore((s) => s.refuseChallengeAction);
   const doRally = useGameStore((s) => s.doRally);
   const doWildCharge = useGameStore((s) => s.doWildCharge);
   const doCounterCharge = useGameStore((s) => s.doCounterCharge);
@@ -210,6 +214,29 @@ export default function TableScreen() {
 
         <div className="side-panel">
           <UnitInspector />
+
+          <section className="card">
+            <h2>Challenge</h2>
+            <p className="muted small">Issue once per game at the start of your activation phase if officer units are within 12" and your unit is not Wavering. The challenging officer's unit takes no Wild Charge or ordered activation this phase.</p>
+            {pendingChallenge ? (
+              <>
+                <p><strong>Officer {pendingChallenge.challenger === 0 ? 'A' : 'B'} challenges Officer {pendingChallenge.challenger === 0 ? 'B' : 'A'}.</strong> Accept duel or refuse (−1 Honour + Morale tests unless Sly)?</p>
+                <div className="button-row wrap">
+                  <button type="button" onClick={acceptChallengeAction}>Accept duel</button>
+                  <button type="button" onClick={refuseChallengeAction}>Refuse challenge</button>
+                </div>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={issueChallenge}
+                disabled={!canIssueChallenge(state, state.activePlayer).ok}
+                title={canIssueChallenge(state, state.activePlayer).reason}
+              >
+                Issue Challenge
+              </button>
+            )}
+          </section>
 
           <section className="card">
             <h2>Combat</h2>

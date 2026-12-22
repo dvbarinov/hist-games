@@ -63,11 +63,16 @@ describe('declared Attack reaction window', () => {
   });
 
   it('Evade moves the defender and cancels the attack when contact is lost', () => {
-    useGameStore.getState().reset(7);
-    setReactionTable([makeUnit('attacker', 0, 'Pike', 10), makeUnit('defender', 1, 'Dragoons', 12)]);
-
-    useGameStore.getState().doAttack();
-    useGameStore.getState().doEvade();
+    // Evade требует тест 7+ (книга), поэтому подбираем сид с успешным броском.
+    let seed = 1;
+    for (; seed < 100; seed += 1) {
+      useGameStore.getState().reset(seed);
+      setReactionTable([makeUnit('attacker', 0, 'Pike', 10), makeUnit('defender', 1, 'Dragoons', 12)]);
+      useGameStore.getState().doAttack();
+      useGameStore.getState().doEvade();
+      if (useGameStore.getState().pendingAttack?.evadeDeclared) break;
+    }
+    expect(seed).toBeLessThan(100);
 
     const declared = useGameStore.getState();
     expect(declared.pendingAttack?.evadeDeclared).toBe(true);
